@@ -1,0 +1,136 @@
+'use strict';
+
+const exportSizePresets = new Map([[480, 854], [720, 1280], [1080, 1920], [1440, 2560], [2160, 3840]]);
+const previewOptionIds = ['exportOrientation', 'exportResolution', 'exportFit', 'exportWidth', 'exportHeight'];
+const evenExportSize = value => Math.max(2, 2 * Math.round(value / 2));
+const hasVideoDimensions = media =>
+  [media?.videoWidth, media?.videoHeight].every(value => Number.isSafeInteger(value) && value > 0);
+
+function readExportSettings() {
+  const orientation = $('exportOrientation').value;
+  const resolution = $('exportResolution').value;
+  const fit = $('exportFit').value;
+  if (resolution !== 'custom') return { orientation, resolution, fit };
+
+  const width = Number($('exportWidth').value), height = Number($('exportHeight').value);
+  if (![width, height].every(value => Number.isInteger(value) && value >= 2 && value <= 3840 && value % 2 === 0)) {
+    throw new Error('Introduce un ancho y un alto pares entre 2 y 3840 píxeles.');
+  }
+  if (width * height > 3840 * 2160) throw new Error('La resolución personalizada supera los 8,29 megapíxeles.');
+  if ((orientation === 'landscape' && width <= height) || (orientation === 'portrait' && height <= width)) {
+    throw new Error('Ajusta el ancho y el alto a la orientación elegida.');
+  }
+  return { orientation, resolution, fit, width, height };
+}
+
+function exportDimensions(first, settings = {}) {
+  const { orientation = 'original', resolution = 'auto' } = settings;
+  if (resolution === 'custom') return { width: settings.width, height: settings.height };
+
+  const hasSourceSize = hasVideoDimensions(first);
+  const sourceWidth = hasSourceSize ? first.videoWidth : 1280;
+  const sourceHeight = hasSourceSize ? first.videoHeight : 720;
+  const landscape = orientation === 'landscape' || (orientation === 'original' && sourceWidth >= sourceHeight);
+  const preset = Number(resolution);
+  const shortSide = exportSizePresets.has(preset) ? preset : 1080;
+  const longSide = exportSizePresets.get(shortSide);
+  const maxWidth = landscape ? longSide : shortSide;
+  const maxHeight = landscape ? shortSide : longSide;
+
+  if (orientation !== 'original') {
+    const factor = resolution === 'auto' ? Math.min(1, Math.min(sourceWidth, sourceHeight) / shortSide) : 1;
+    return { width: evenExportSize(maxWidth * factor), height: evenExportSize(maxHeight * factor) };
+  }
+
+  const factor = Math.min(maxWidth / sourceWidth, maxHeight / sourceHeight, resolution === 'auto' ? 1 : Infinity);
+  return { width: evenExportSize(sourceWidth * factor), height: evenExportSize(sourceHeight * factor) };
+}
+
+function sizeExportCanvas(canvas, first, settings) {
+  const { width, height } = exportDimensions(first, settings);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+}
+
+function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0) {
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const visible = layers.filter(Boolean).sort((a, b) => b.clip.track - a.clip.track || a.clip.start - b.clip.start);
+  for (const layer of visible) {
+    const { media, clip, asset } = layer;
+    if (!clip.text && !(media.naturalWidth > 0 || (media.readyState >= 2 && hasVideoDimensions(media)))) continue;
+    const source = hasVideoDimensions(asset) ? asset : media;
+    const transform = compositionTransformAt(clip, time);
+    const text = clip.text && textSurface(clip.text, canvas.width, canvas.height);
+    const rect = text ? textCompositionRect(canvas.width, canvas.height, text, transform) :
+      compositionRect(canvas.width, canvas.height, source, fit, transform);
+    context.save();
+    const blend = clipCrossfade(clip, time);
+    context.globalAlpha = (blend?.incoming ? blend.progress : 1) * (text ? clip.text.opacity / 100 : 1);
+    context.translate(rect.cx, rect.cy);
+    context.scale(rect.flipX, rect.flipY);
+    context.rotate(rect.radians);
+    context.drawImage(text ? text.canvas : media, -rect.drawWidth / 2, -rect.drawHeight / 2, rect.drawWidth, rect.drawHeight);
+    context.restore();
+    const effect = transitionFrame(clip.track, time);
+    if (effect) {
+      context.save();
+      context.fillStyle = effect.color;
+      context.globalAlpha = effect.opacity;
+      context.fillRect(effect.left * canvas.width, 0, effect.width * canvas.width, canvas.height);
+      context.restore();
+    }
+  }
+}
+
+function orientCustomExportSize() {
+  const orientation = $('exportOrientation').value;
+  const width = $('exportWidth'), height = $('exportHeight');
+  const w = Number(width.value), h = Number(height.value);
+  if ((orientation === 'landscape' && w < h) || (orientation === 'portrait' && h < w)) {
+    [width.value, height.value] = [height.value, width.value];
+  }
+}
+
+function setExportOptionsDisabled(disabled) {
+  $('exportFormat').disabled = disabled;
+  $('editExportFrame').disabled = disabled;
+  $('startExport').disabled = disabled;
+}
+
+function exportReferenceAsset() {
+  let firstVideo, firstImage;
+  const earlier = (clip, reference) => !reference || clip.start < reference.start ||
+    (clip.start === reference.start && clip.track < reference.track);
+  for (const clip of state.clips) {
+    if (kindOf(clip) !== 'video') continue;
+    const asset = assetOf(clip.asset);
+    if (asset?.kind === 'video' && earlier(clip, firstVideo)) firstVideo = clip;
+    if (asset?.kind === 'image' && earlier(clip, firstImage)) firstImage = clip;
+  }
+  return assetOf((firstVideo ?? firstImage)?.asset);
+}
+
+function exportSizeLabel(width, height) { return width + ' × ' + height + ' px'; }
+
+function updatePreviewFrame() {
+  $('exportCustomSize').hidden = $('exportResolution').value !== 'custom';
+  let settings;
+  try { settings = readExportSettings(); }
+  catch (error) { $('previewDimensions').textContent = error.message; return; }
+  const { width, height } = exportDimensions(exportReferenceAsset(), settings);
+  const frameStyle = $('previewFrame').style;
+  frameStyle.setProperty('--preview-ratio', String(width / height));
+  frameStyle.setProperty('--preview-fit', settings.fit || 'contain');
+  setCompositionLayout(width, height, settings.fit);
+  $('previewDimensions').textContent = exportSizeLabel(width, height);
+}
+
+for (const id of previewOptionIds) {
+  $(id).addEventListener(id === 'exportWidth' || id === 'exportHeight' ? 'input' : 'change', () => {
+    if (id === 'exportOrientation' || id === 'exportResolution') orientCustomExportSize();
+    updatePreviewFrame();
+    refreshProjectDirty();
+    if (state.source) seek(state.time);
+  });
+}
