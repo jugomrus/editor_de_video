@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: data:; style-src 'self' file:; media-src blob:; img-src data: blob:">
+<title>Editor de vídeo local</title>
+<link rel="stylesheet" href="css/estilos.css">
+<script defer src="js/edicion/editor.js"></script>
+<script defer src="fuentes/catalogo.js"></script>
+<script defer src="js/edicion/fuentes-de-texto.js"></script>
+<script defer src="js/edicion/texto.js"></script>
+<script defer src="js/edicion/editor-de-texto.js"></script>
+<script defer src="js/edicion/selector-de-fuentes.js"></script>
+<script defer src="js/edicion/historial.js"></script>
+<script defer src="js/edicion/transiciones.js"></script>
+<script defer src="js/edicion/solape-automatico.js"></script>
+<script defer src="js/edicion/efectos-audio.js"></script>
+<script defer src="js/edicion/audio.js"></script>
+<script defer src="js/edicion/claves-de-volumen.js"></script>
+<script defer src="js/edicion/reproduccion.js"></script>
+<script defer src="js/edicion/ajustes-de-montaje.js"></script>
+<script defer src="js/edicion/linea-de-tiempo.js"></script>
+<script defer src="js/edicion/herramientas.js"></script>
+<script defer src="js/edicion/velocidad.js"></script>
+<script defer src="js/edicion/recorte-por-duracion.js"></script>
+<script defer src="js/exportacion/formato-exportacion.js"></script>
+<script defer src="js/edicion/composicion.js"></script>
+<script defer src="js/edicion/fotogramas-clave.js"></script>
+<script defer src="js/proyecto/recuperacion.js"></script>
+<script defer src="js/proyecto/carpeta-de-medios.js"></script>
+<script defer src="js/proyecto/proyecto.js"></script>
+<script defer src="js/exportacion/mp4.js"></script>
+<script defer src="js/exportacion/webm.js"></script>
+<script defer src="js/exportacion/codificador-mp3/lame.min.js"></script>
+<script defer src="js/exportacion/audio-mp3.js"></script>
+<script defer src="js/exportacion/renderizado.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="brandmark" aria-hidden="true">▶</span><div><h1>Editor de vídeo local</h1><p class="sub">Biblioteca y montaje por pistas</p></div></div>
+  <div class="actions"><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button>
+    <details id="previewSettings" class="previewSettings">
+      <summary>Formato de salida <small id="previewDimensions" aria-live="polite"></small></summary>
+      <div class="formatOptions">
+        <div class="exportOptions">
+          <label class="exportFormat">Orientación <select id="exportOrientation">
+            <option value="original">Como el original</option>
+            <option value="landscape">Horizontal</option>
+            <option value="portrait">Vertical</option>
+          </select></label>
+          <label class="exportFormat">Resolución <select id="exportResolution">
+            <option value="auto">Automática</option>
+            <option value="480">480p</option>
+            <option value="720">HD · 720p</option>
+            <option value="1080">Full HD · 1080p</option>
+            <option value="1440">QHD · 1440p</option>
+            <option value="2160">UHD · 2160p</option>
+            <option value="custom">Personalizada</option>
+          </select></label>
+          <label class="exportFormat">Encuadre <select id="exportFit">
+            <option value="contain">Encajar imagen completa</option>
+            <option value="cover">Rellenar · recorte centrado</option>
+          </select></label>
+        </div>
+        <div id="exportCustomSize" class="exportOptions" hidden>
+          <label class="exportFormat">Ancho (px) <input id="exportWidth" type="number" min="2" max="3840" step="2" value="1920"></label>
+          <label class="exportFormat">Alto (px) <input id="exportHeight" type="number" min="2" max="3840" step="2" value="1080"></label>
+        </div>
+      </div>
+    </details>
+    <button class="primary" id="exportVideo">Exportar</button>
+  </div>
+</header>
+<main>
+  <div class="project"><label for="projectName">Proyecto</label><input id="projectName" value="Proyecto sin título" maxlength="120"><span class="offline">● Funciona sin conexión</span><small id="recoveryStatus" role="status"></small><button id="restoreRecovery" type="button" hidden>Recuperar montaje</button></div>
+  <div class="work">
+    <section class="panel" aria-labelledby="libraryTitle">
+      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
+      <div id="library" aria-label="Archivos del proyecto"></div>
+    </section>
+    <section class="panel" aria-labelledby="previewTitle">
+      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><small id="previewMode">Línea de tiempo</small></div>
+      <div class="stage" id="previewStage">
+        <div class="stageFrame" id="previewFrame">
+          <video id="video" playsinline preload="metadata" hidden aria-label="Reproductor de vídeo"></video>
+          <img id="previewImage" alt="" hidden draggable="false">
+          <div id="compositionOutline" class="compositionOutline" hidden></div>
+          <button id="compositionRotateHandle" class="compositionRotateHandle" type="button" hidden aria-label="Girar el clip arrastrando o con las flechas izquierda y derecha" title="Arrastra para girar · Flechas 1° · Mayús + flechas 0,1°">↻</button>
+        </div>
+        <div class="stageText" id="stageText"></div>
+      </div>
+      <div class="transport">
+        <button id="previousFrame" type="button" title="Fotograma anterior" aria-label="Fotograma anterior">|◀</button>
+        <button id="play" type="button">▶ Reproducir</button>
+        <button id="nextFrame" type="button" title="Fotograma siguiente" aria-label="Fotograma siguiente">▶|</button>
+        <span class="clock" id="clock">00:00.000 / 00:00.000</span>
+        <span class="hint" id="previewFrameNumber"></span>
+      </div>
+    </section>
+    <aside id="editorTools" class="panel editorTools effectsPalette" aria-labelledby="toolsTitle" hidden>
+      <div class="panelhead">
+        <h2 id="toolsTitle">Herramientas</h2>
+        <button type="button" id="closeTools" aria-label="Cerrar herramientas">Cerrar</button>
+        <small id="toolsContext" class="toolsContext"></small>
+      </div>
+      <div class="toolTabs" role="tablist" aria-label="Secciones de herramientas">
+        <button type="button" id="tab-montage" role="tab" aria-controls="tool-montage" aria-selected="true">Montaje</button>
+        <button type="button" id="tab-image" role="tab" aria-controls="tool-image" aria-selected="false" tabindex="-1">Imagen</button>
+        <button type="button" id="tab-text" role="tab" aria-controls="tool-text" aria-selected="false" tabindex="-1">Texto</button>
+        <button type="button" id="tab-animation" role="tab" aria-controls="tool-animation" aria-selected="false" tabindex="-1">Animación</button>
+        <button type="button" id="tab-audio" role="tab" aria-controls="tool-audio" aria-selected="false" tabindex="-1">Audio</button>
+        <button type="button" id="tab-transitions" role="tab" aria-controls="tool-transitions" aria-selected="false" tabindex="-1">Transiciones</button>
+        <button type="button" id="tab-tracks" role="tab" aria-controls="tool-tracks" aria-selected="false" tabindex="-1">Pistas y vista</button>
+      </div>
+      <section id="tool-montage" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-montage">
+        <div class="actions">
+          <button id="toolsSplit" type="button" title="Dividir en la posición del cursor">Dividir</button>
+          <button id="cut">Cortar</button>
+          <button id="copy">Copiar</button>
+          <button id="paste" title="Pegar en el cursor, a partir de la pista activa">Pegar</button>
+          <button id="remove">Eliminar</button>
+          <button id="rippleDelete" type="button" title="Eliminar y cerrar el tramo en todas las pistas (Mayús+Supr)" aria-keyshortcuts="Shift+Delete">Eliminar y cerrar hueco</button>
+          <button id="selectAll">Seleccionar todo</button>
+          <button id="clear">Deseleccionar</button>
+          <button id="trimByDuration" type="button" title="Recorta los clips seleccionados a una duración final" disabled>Recortar a duración</button>
+          <button id="editClipRate" type="button" title="Cambia la duración y la velocidad del clip seleccionado" disabled>Duración / velocidad</button>
+          <label>Mover a <select id="moveTrack" aria-label="Mover selección a una pista"></select></label>
+        </div>
+      </section>
+      <section id="tool-image" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-image" hidden>
+        <div id="imageZoomSlot" class="cameraControls">
+          <label>Zoom del clip (%) <input id="cameraZoom" type="number" min="5" max="800" step="0.1" disabled></label>
+        </div>
+        <div class="compositionTools">
+          <small id="compositionHint">Arrastra el elemento para moverlo, las esquinas para cambiar su tamaño y el tirador ↻ para girarlo.</small>
+          <div class="actions" role="group" aria-label="Encuadre del clip seleccionado">
+            <button type="button" id="rotateLeft" aria-label="Girar 90° a la izquierda" disabled>↶ 90° izq.</button>
+            <button type="button" id="rotateRight" aria-label="Girar 90° a la derecha" disabled>↷ 90° der.</button>
+            <button type="button" id="rotateHalf" disabled>Girar 180°</button>
+            <button type="button" id="flipHorizontal" aria-pressed="false" disabled>Voltear horizontal</button>
+            <button type="button" id="flipVertical" aria-pressed="false" disabled>Voltear vertical</button>
+            <button type="button" id="resetComposition" title="Restablece el encuadre y elimina sus fotogramas clave" disabled>Restablecer encuadre</button>
+            <small id="compositionAngle" class="compositionAngle" hidden></small>
+          </div>
+        </div>
+      </section>
+      <section id="tool-text" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-text" hidden>
+        <div class="actions">
+          <button type="button" id="addTextFromTools">＋ Añadir texto</button>
+          <button type="button" id="editText" disabled>Editar texto y formato</button>
+        </div>
+        <p class="hint">El texto se añade en la posición del cursor. Arrástralo en la vista previa para moverlo o abre Animación para usar fotogramas clave.</p>
+      </section>
+      <section id="tool-animation" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-animation" hidden>
+        <div class="cameraControls">
+          <p class="hint">Añade un fotograma clave. Luego mueve el cursor y ajusta el zoom, la posición o el giro.</p>
+          <div class="actions" role="group" aria-label="Animación del encuadre">
+            <div id="animationZoomSlot"></div>
+          </div>
+          <div class="actions cameraNavigation" role="group" aria-label="Ir a los extremos del clip">
+            <button type="button" id="cameraFirstFrame" disabled>Inicio del clip</button>
+            <button type="button" id="cameraLastFrame" disabled>Último fotograma</button>
+          </div>
+          <div class="actions cameraNavigation" role="group" aria-label="Añadir o quitar fotogramas clave">
+            <button type="button" id="addCameraKey" disabled>◇ Añadir clave</button>
+            <button type="button" id="removeCameraKey" disabled>Quitar clave</button>
+          </div>
+          <div class="actions cameraNavigation" role="group" aria-label="Navegar por los fotogramas clave">
+            <button type="button" id="previousCameraKey" disabled>‹ Clave anterior</button>
+            <span id="cameraKeyCount" class="hint" aria-live="polite">Selecciona un clip</span>
+            <button type="button" id="nextCameraKey" disabled>Clave siguiente ›</button>
+          </div>
+        </div>
+      </section>
+      <section id="tool-audio" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-audio" hidden>
+        <div class="actions">
+          <button id="unlinkAudio" title="Editar por separado el vídeo y su audio">Desvincular audio</button>
+        </div>
+        <section class="effectGroup" aria-labelledby="volumeKeysTitle">
+          <h3 id="volumeKeysTitle">Fotogramas clave de volumen</h3>
+          <p class="hint">Selecciona un clip de audio, sitúa el cursor y añade una clave. Ajusta su porcentaje. El volumen cambia gradualmente entre claves. Sin claves, puedes arrastrar la línea amarilla para ajustar todo el clip.</p>
+          <div class="actions">
+            <label>Volumen (%) <input id="volumeKeyPercent" type="number" min="0" max="100" step="0.1" disabled></label>
+            <button type="button" id="addVolumeKey" disabled>◇ Añadir clave</button>
+            <button type="button" id="removeVolumeKey" disabled>Quitar clave</button>
+          </div>
+          <div class="actions cameraNavigation" role="group" aria-label="Navegar por las claves de volumen">
+            <button type="button" id="previousVolumeKey" disabled>‹ Clave anterior</button>
+            <span id="volumeKeyCount" class="hint" aria-live="polite">Selecciona un clip de audio</span>
+            <button type="button" id="nextVolumeKey" disabled>Clave siguiente ›</button>
+          </div>
+        </section>
+        <section class="effectGroup audioEffects" aria-labelledby="audioEffects">
+          <h3 id="audioEffects">Efectos de audio</h3>
+          <p class="hint">Arrastra el efecto o elígelo y pulsa su destino. Usa el corte (+) para el fundido cruzado y los extremos (↗ / ↘) para la entrada o la salida.</p>
+          <div class="actions">
+            <button type="button" draggable="true" data-effect="audioCross">Fundido cruzado de audio</button>
+            <button type="button" draggable="true" data-effect="fadeIn">Fundido de entrada</button>
+            <button type="button" draggable="true" data-effect="fadeOut">Fundido de salida</button>
+          </div>
+        </section>
+      </section>
+      <section id="tool-transitions" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-transitions" hidden>
+        <section class="effectGroup" aria-labelledby="videoEffects">
+          <h3 id="videoEffects">Efectos de vídeo</h3>
+          <p class="hint">Arrastra al corte (+) de una pista de vídeo, o elige el efecto y pulsa el corte.</p>
+          <div class="actions">
+            <button type="button" draggable="true" data-effect="dissolve">Fundido encadenado</button>
+            <button type="button" draggable="true" data-effect="black">Fundido a negro</button>
+            <button type="button" draggable="true" data-effect="white">Fundido a blanco</button>
+            <button type="button" draggable="true" data-effect="wipe">Cortinilla a negro</button>
+          </div>
+        </section>
+      </section>
+      <section id="tool-tracks" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-tracks" hidden>
+        <div class="actions">
+          <label title="Acerca los clips al cursor y a los bordes de otros clips"><input id="snapClips" type="checkbox" checked> Imán</label>
+          <label class="zoom">Zoom de la línea de tiempo <input id="zoom" type="range" min="6" max="120" value="36"></label>
+          <button id="addTrack" title="Añadir una pista de vídeo o imagen encima de las demás">＋ Pista visual superior</button>
+          <button id="addAudioTrack">＋ Pista de audio</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <section class="panel timeline" aria-labelledby="timelineTitle">
+    <div class="panelhead"><h2 id="timelineTitle">Línea de tiempo</h2><div class="actions"><button type="button" id="addText">＋ Texto</button><button class="primary" type="button" id="toggleTools" aria-controls="editorTools" aria-expanded="false">Herramientas</button></div></div>
+    <div class="bar">
+      <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
+      <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
+      <button id="split" title="Dividir en la posición del cursor">Dividir</button>
+    </div>
+    <div id="scroller"><div id="board"></div></div>
+    <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>
+  </section>
+  <p id="status" class="hint" role="status"></p>
+  <input id="mediaFolderInput" type="file" webkitdirectory multiple hidden>
+  <input id="mediaInput" type="file" accept="image/*,video/*,audio/*,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.svg,.ico,.heic,.heif,.tif,.tiff,.jxl,.mkv,.mov,.m4v,.avi,.mp3,.wav,.m4a,.flac,.ogg,.aac" multiple hidden> <input id="projectInput" type="file" accept=".json,application/json" hidden>
+</main>
+<dialog id="textDialog" aria-labelledby="textDialogTitle">
+  <form id="textForm">
+    <h2 id="textDialogTitle">Añadir texto</h2>
+    <div class="textEditorLayout">
+      <div class="textEditorPreview">
+        <label class="exportFormat">Texto <textarea name="value" rows="4" maxlength="1500" required></textarea></label>
+        <div class="textSample"><canvas id="textSample" aria-label="Muestra de texto"></canvas></div>
+        <p class="hint">El tamaño se expresa en píxeles para una salida cuyo lado corto mide 1080 px y se adapta al resto de resoluciones.</p>
+      </div>
+      <div class="textEditorOptions">
+        <div class="textFontRow">
+          <label class="exportFormat">Familia tipográfica
+            <input name="family" maxlength="150" autocomplete="off" required>
+          </label>
+          <details id="textFontPicker">
+            <summary id="textFontPickerLabel">Ver fuentes</summary>
+            <label class="exportFormat">Buscar una fuente
+              <input id="textFontFilter" type="search" autocomplete="off">
+            </label>
+            <div id="textFontList"></div>
+          </details>
+          <div class="actions">
+            <button type="button" id="browseTextFonts" hidden>Listar fuentes instaladas</button>
+            <button type="button" id="importTextFont">Importar fuente</button>
+          </div>
+          <input id="textFontInput" type="file" accept=".ttf,.otf,.woff,.woff2" hidden>
+          <p class="hint">Las fuentes incluidas funcionan sin conexión. También puedes usar una fuente instalada o importar un archivo.</p>
+        </div>
+        <div class="textOptionsGrid">
+          <label class="exportFormat">Tamaño <input name="size" type="number" min="8" max="300" required></label>
+          <label class="exportFormat">Grosor
+            <select name="weight">
+              <option value="100">100 · Fina</option><option value="200">200 · Extrafina</option>
+              <option value="300">300 · Ligera</option><option value="400">400 · Normal</option>
+              <option value="500">500 · Media</option><option value="600">600 · Seminegrita</option>
+              <option value="700">700 · Negrita</option><option value="800">800 · Extranegrita</option>
+              <option value="900">900 · Negra</option>
+            </select>
+          </label>
+          <label class="exportFormat">Alineación
+            <select name="align"><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option></select>
+          </label>
+          <label class="exportFormat">Mayúsculas
+            <select name="casing"><option value="original">Original</option><option value="upper">Mayúsculas</option><option value="lower">Minúsculas</option></select>
+          </label>
+          <label class="exportFormat">Espaciado (px) <input name="letterSpacing" type="number" min="-20" max="80" step="any" required></label>
+          <label class="exportFormat">Interlineado <input name="lineHeight" type="number" min="0.6" max="3" step="any" required></label>
+          <label class="exportFormat">Ancho máximo (%) <input name="maxWidth" type="number" min="10" max="100" required></label>
+          <label class="exportFormat">Opacidad (%) <input name="opacity" type="number" min="0" max="100" required></label>
+        </div>
+        <div class="actions textChecks" role="group" aria-label="Estilo de la letra">
+          <label><input name="italic" type="checkbox"> Cursiva</label>
+          <label><input name="underline" type="checkbox"> Subrayado</label>
+          <label><input name="strike" type="checkbox"> Tachado</label>
+        </div>
+        <div class="textOptionsGrid">
+          <label class="exportFormat">Color del texto <input name="color" type="color"></label>
+          <label class="exportFormat">Grosor del contorno <input name="stroke" type="number" min="0" max="24" step="any" required></label>
+          <label class="exportFormat">Color del contorno <input name="strokeColor" type="color"></label>
+          <label class="exportFormat">Margen del fondo <input name="padding" type="number" min="0" max="100" required></label>
+          <label class="exportFormat">Color del fondo <input name="backgroundColor" type="color"></label>
+          <label class="exportFormat">Color de la sombra <input name="shadowColor" type="color"></label>
+        </div>
+        <div class="actions textChecks" role="group" aria-label="Efectos de texto">
+          <label><input name="background" type="checkbox"> Mostrar fondo</label>
+          <label><input name="shadow" type="checkbox"> Mostrar sombra</label>
+        </div>
+      </div>
+    </div>
+    <p id="textError" class="hint" role="status"></p>
+    <div class="actions">
+      <button id="cancelText" type="button">Cancelar</button>
+      <button type="submit" id="applyText" class="primary">Añadir texto</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="trimDurationDialog" aria-labelledby="trimDurationTitle">
+  <form id="trimDurationForm">
+    <h2 id="trimDurationTitle">Recortar a duración</h2>
+    <p class="hint">Se recortarán juntos el vídeo y el audio vinculado. Los huecos quedan en la línea de tiempo.</p>
+    <div class="exportOptions">
+      <label class="exportFormat">Duración final de cada clip (s)
+        <input id="trimTargetDuration" type="number" min="0.01" step="any" required autofocus>
+      </label>
+      <label class="exportFormat">Quitar material
+        <select id="trimDurationEdge">
+          <option value="end">Del final · conservar el inicio</option>
+          <option value="start">Del principio · conservar el final</option>
+        </select>
+      </label>
+    </div>
+    <p id="trimDurationSummary" class="hint" role="status"></p>
+    <div class="actions">
+      <button id="cancelTrimDuration" type="button">Cancelar</button>
+      <button id="applyTrimDuration" type="submit" class="primary">Recortar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="clipRateDialog" aria-labelledby="clipRateTitle">
+  <form id="clipRateForm">
+    <h2 id="clipRateTitle">Duración y velocidad</h2>
+    <p id="clipRateName" class="hint"></p>
+    <p class="hint">Cambia uno de los valores para ajustar el otro. Si hay audio vinculado, se ajusta con el vídeo.</p>
+    <div class="exportOptions">
+      <label class="exportFormat">Duración (s) <input id="clipNewDuration" type="number" step="any" required></label>
+      <label class="exportFormat">Velocidad (%) <input id="clipNewRate" type="number" step="any" required></label>
+    </div>
+    <p id="clipRateError" class="hint" role="status"></p>
+    <div class="actions">
+      <button id="cancelClipRate" type="button">Cancelar</button>
+      <button type="submit" class="primary">Aplicar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="transitionDialog" aria-labelledby="transitionTitle">
+  <form id="transitionForm">
+    <h2 id="transitionTitle">Configurar efecto</h2>
+    <p id="transitionCutLabel" class="hint"></p>
+    <label class="exportFormat" id="transitionTypeLabel">Efecto <select id="transitionType"></select></label>
+    <p id="transitionHint" class="hint" aria-live="polite"></p>
+    <label class="exportFormat">Duración (s) <input id="transitionDuration" type="number" min="0.1" max="3" step="0.01" required></label>
+    <div class="actions">
+      <button id="closeTransition" type="button">Cancelar</button>
+      <button id="removeTransition" type="button" hidden>Eliminar efecto</button>
+      <button type="button" id="autoDissolve" class="primary" hidden>Recortar y aplicar</button>
+      <button type="submit" id="applyTransition" class="primary">Aplicar efecto</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+  <h2 id="exportTitle">Exportar montaje</h2>
+  <p class="hint">El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.</p>
+  <label class="exportFormat">Formato <select id="exportFormat"></select></label>
+  <p id="exportDimensions" class="hint" aria-live="polite"></p>
+  <canvas id="exportCanvas" aria-label="Vista del renderizado" hidden></canvas>
+  <progress id="exportProgress" aria-label="Progreso de la exportación" max="1" hidden></progress>
+  <p id="exportStatus" class="hint" role="status"></p>
+  <div class="actions">
+    <button id="closeExport">Cerrar</button>
+    <button id="editExportFrame">Cambiar encuadre</button>
+    <button id="startExport" class="primary">Exportar</button>
+    <a id="downloadExport" hidden>Descargar</a>
+  </div>
+</dialog>
+</body>
+</html>
