@@ -1,0 +1,75 @@
+'use strict';
+
+const clipRateDialog = $('clipRateDialog');
+const durationInput = $('clipNewDuration');
+const rateInput = $('clipNewRate');
+const clipRateValue = value => String(Number(value.toPrecision(10)));
+let rateClip, rateField;
+
+function clipRateTarget(selected = selectedClips()) {
+  const first = selected[0];
+  if (!first || ['image', 'text'].includes(assetOf(first.asset)?.kind)) return null;
+  if (selected.length > 1 && (!first.linkId || selected.some(clip => clip.linkId !== first.linkId))) return null;
+  return first;
+}
+
+function planClipRate(clip, rate) {
+  const originals = withLinkedClips([clip]);
+  const changes = originals.map(original => ({
+    ...original, length: clipSourceLength(original) / rate, rate: rate === 1 ? undefined : rate,
+  }));
+  const byId = new Map(changes.map(change => [change.id, change]));
+  if (!canPlace(changes, new Set(byId.keys()))) return null;
+  return state.clips.map(original => byId.get(original.id) ?? original);
+}
+
+function openClipRate() {
+  if (busy || !(rateClip = clipRateTarget())) return;
+  pause();
+  syncPreview();
+  rateField = null;
+  durationInput.value = clipRateValue(rateClip.length);
+  rateInput.value = clipRateValue(clipRate(rateClip) * 100);
+  $('clipRateName').textContent = assetOf(rateClip.asset).name +
+    (rateClip.linkId ? ' · Vídeo y audio vinculados' : '');
+  $('clipRateError').textContent = '';
+  clipRateDialog.showModal();
+}
+
+function updateClipRateInputs(field) {
+  rateField = field;
+  $('clipRateError').textContent = '';
+  const length = clipSourceLength(rateClip);
+  const other = field === durationInput ? rateInput : durationInput;
+  const value = field === durationInput ? length / field.valueAsNumber * 100 : length / (field.valueAsNumber / 100);
+  other.value = Number.isFinite(value) && value > 0 ? clipRateValue(value) : '';
+}
+
+function applyClipRate(event) {
+  event.preventDefault();
+  if (busy || !rateClip || !state.clips.includes(rateClip)) return;
+  if (!rateField) { clipRateDialog.close(); return; }
+  const value = rateField === durationInput ? clipSourceLength(rateClip) / durationInput.valueAsNumber : rateInput.valueAsNumber / 100;
+  const error = $('clipRateError');
+  if (!Number.isFinite(value) || value < minimumClipRate - epsilon || value > maximumClipRate + epsilon) {
+    error.textContent = 'Elige una duración que corresponda a una velocidad entre 25 % y 400 %.';
+    return;
+  }
+  const rate = Math.max(minimumClipRate, Math.min(maximumClipRate, value));
+  if (Math.abs(clipRate(rateClip) - rate) <= epsilon) { clipRateDialog.close(); return; }
+  const clips = planClipRate(rateClip, rate);
+  if (!clips) {
+    error.textContent = 'Falta espacio para alargar el clip en su pista o en la del audio vinculado.';
+    return;
+  }
+
+  recordEdit();
+  clipRateDialog.close();
+  editClips(clips, 'Duración y velocidad actualizadas' + (rateClip.linkId ? ' en el vídeo y su audio vinculado.' : '.'));
+}
+
+$('editClipRate').onclick = openClipRate;
+$('cancelClipRate').onclick = () => clipRateDialog.close();
+$('clipRateForm').addEventListener('submit', applyClipRate);
+durationInput.oninput = () => updateClipRateInputs(durationInput);
+rateInput.oninput = () => updateClipRateInputs(rateInput);
