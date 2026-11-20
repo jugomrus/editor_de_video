@@ -44,6 +44,40 @@ function currentClip() {
     return visible;
   }, null);
 }
+let previewAudioContext, previewMixMeter, previewAudioPreparation;
+const previewAudioAnalysis = new Map();
+let previewAnalysisKey;
+let previewClipped = false;
+
+function previewAnalysisClips() {
+  return state.clips.filter(clip => kindOf(clip) === 'audio' && !state.tracks[clip.track].muted &&
+    assetOf(clip.asset)?.url && (clip.normalizePeak || clip.noiseReduction?.strength));
+}
+
+function currentPreviewAnalysisKey() {
+  return JSON.stringify(previewAnalysisClips().map(clip => [
+    clip.id, assetOf(clip.asset).url, clipRate(clip), effectClipRange(clip), clip.normalizePeak, clip.noiseReduction,
+  ]));
+}
+
+function checkPreviewAudioAnalysis() {
+  if (previewAnalysisKey !== undefined && previewAnalysisKey !== currentPreviewAnalysisKey()) pause();
+}
+
+function cancelPreviewAudioPreparation() {
+  if (!previewAudioPreparation) return;
+  const preparation = previewAudioPreparation;
+  previewAudioPreparation = null;
+  preparation.abort();
+  $('play').textContent = '▶ Reproducir';
+}
+
+function releaseAudioPlayer(player) {
+  resetPlayer(player);
+  player.route?.dispose();
+  if (player.processedUrl) URL.revokeObjectURL(player.processedUrl);
+}
+
 function syncAudio(force) {
   const audible = new Set();
   if (!state.source && playing) {
@@ -55,18 +89,35 @@ function syncAudio(force) {
       const key = hasClipCrossfade(clip) ? clip.id : clip.track;
       audible.add(key);
       if (!audioPlayers.has(key)) {
-        const media = element('video');
+        const media = element('audio');
         media.playsInline = true;
         audioPlayers.set(key, watchPlayer({ media, url: null, key: null, target: null }));
       }
       const player = audioPlayers.get(key);
-      player.media.volume = clipAudioGain(clip, state.time);
-      connectPlayer(player, asset, clip.id, Math.max(0, clipSourceTime(clip, state.time)), force, clipRate(clip));
+      const bypass = bypassAudioEnhancement && enhancementSelectionId === clip.id;
+      const analysis = bypass ? null : previewAudioAnalysis.get(clip.id);
+      if (player.processedBlob !== analysis?.blob) {
+        resetPlayer(player);
+        if (player.processedUrl) URL.revokeObjectURL(player.processedUrl);
+        player.processedBlob = analysis?.blob;
+        player.processedUrl = analysis?.blob ? URL.createObjectURL(analysis.blob) : null;
+      }
+      const gain = clipAudioGain(clip, state.time) * enhancementGain(clip, analysis, bypass);
+      if (previewAudioContext) {
+        player.route ??= createClipAudioRoute(previewAudioContext, player.media, previewMixMeter.input);
+        player.route.set(gain, player.key !== clip.id || force);
+      } else player.media.volume = Math.min(1, gain);
+      const source = player.processedUrl ? { ...asset, url: player.processedUrl } : asset;
+      const time = Math.max(0, clipSourceTime(clip, state.time) - (analysis?.origin ?? 0));
+      connectPlayer(player, source, clip.id, time, force, clipRate(clip));
     }
   }
   for (const [track, player] of audioPlayers) {
-    if (!audible.has(track)) { resetPlayer(player); audioPlayers.delete(track); }
+    if (!audible.has(track)) { releaseAudioPlayer(player); audioPlayers.delete(track); }
   }
+  const peak = playing && !state.source && previewMixMeter ? previewMixMeter.read() : 0;
+  previewClipped ||= peak >= 1;
+  showMixPeak(peak, previewClipped);
 }
 function previewClockText(seconds) {
   const milliseconds = Math.round(seconds * 1000);
@@ -90,7 +141,7 @@ function syncPreview(force = false) {
   const frames = previewFrameCount(limit);
   $('clock').textContent = previewClockText(time) + ' / ' + previewClockText(limit);
   $('play').disabled = limit === 0;
-  $('play').textContent = playing ? '❚❚ Pausar' : '▶ Reproducir';
+  $('play').textContent = playing ? '❚❚ Pausar' : previewAudioPreparation ? 'Cancelar análisis' : '▶ Reproducir';
   $('previousFrame').disabled = adjacentFrame(time, frames, -1) === null;
   $('nextFrame').disabled = adjacentFrame(time, frames, 1) === null;
   const frameNumber = frames ? Math.min(frames, Math.floor(time * outputFrameRate + epsilon) + 1) : 0;
@@ -107,6 +158,9 @@ function playDuration() {
   return original ? (original.kind === 'image' ? 0 : original.duration) : duration();
 }
 function pause() {
+  cancelPreviewAudioPreparation();
+  previewAudioAnalysis.clear();
+  previewAnalysisKey = undefined;
   playing = false;
   cancelAnimationFrame(frame);
   video.pause();
@@ -152,11 +206,58 @@ function tick(now) {
   $('split').disabled = $('toolsSplit').disabled = !splitTargets().length;
   if (playing) frame = requestAnimationFrame(tick);
 }
-function togglePlayback() {
-  if (playing) { pause(); syncPreview(); return; }
+async function togglePlayback() {
+  if (playing || previewAudioPreparation) {
+    const canceled = Boolean(previewAudioPreparation);
+    pause();
+    syncPreview();
+    if (canceled) notice('Análisis de audio cancelado.');
+    return;
+  }
   if (!playDuration()) return;
   if (state.source && sourceTime >= playDuration()) sourceTime = 0;
   if (!state.source && state.time >= playDuration()) state.time = 0;
+  if (!state.source) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    previewAudioPreparation = controller;
+    previewAnalysisKey = currentPreviewAnalysisKey();
+    syncPreview();
+    try {
+      const AudioEngine = window.AudioContext || window.webkitAudioContext;
+      const clips = state.clips.filter(clip => kindOf(clip) === 'audio' && !state.tracks[clip.track].muted &&
+        assetOf(clip.asset)?.url && effectClipRange(clip).end > state.time);
+      const enhanced = clips.filter(clip => !bypassAudioEnhancement || clip.id !== enhancementSelectionId);
+      if (!AudioEngine && enhanced.some(clip => clip.gainDb || clip.normalizePeak || clip.noiseReduction?.strength)) {
+        throw new Error('Este navegador no permite reproducir los ajustes de audio.');
+      }
+      if (AudioEngine && state.clips.some(clip => kindOf(clip) === 'audio')) {
+        previewAudioContext ??= new AudioEngine();
+        previewMixMeter ??= createMixMeter(previewAudioContext, previewAudioContext.destination);
+        await previewAudioContext.resume();
+      }
+      for (const clip of enhanced) {
+        if (!clip.normalizePeak && !clip.noiseReduction?.strength) continue;
+        signal.throwIfAborted();
+        const asset = assetOf(clip.asset);
+        notice('Preparando audio de «' + asset.name + '»…');
+        const analysis = await analyzeClipAudio(clip, asset, effectClipRange(clip), signal);
+        signal.throwIfAborted();
+        previewAudioAnalysis.set(clip.id, analysis);
+      }
+      signal.throwIfAborted();
+      if (previewAudioAnalysis.size) notice('Audio preparado.');
+    } catch (error) {
+      if (signal.aborted) return;
+      previewAudioPreparation = null;
+      pause();
+      syncPreview();
+      notice(error.message);
+      return;
+    }
+    previewAudioPreparation = null;
+    previewClipped = false;
+  }
   playing = true;
   lastTick = performance.now();
   syncPreview(true);

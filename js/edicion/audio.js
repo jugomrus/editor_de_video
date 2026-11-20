@@ -1,6 +1,15 @@
 'use strict';
 
 const clipVolume = clip => clip.volume ?? 1;
+function clipGainLabel(clip) {
+  const db = clip.gainDb ?? 0;
+  return db ? (db > 0 ? '+' : '−') + Math.abs(db).toLocaleString('es-ES') + ' dB' : '';
+}
+
+function audioClipSummary(clip, volume) {
+  return [clipGainLabel(clip), lengthOf(clip).toFixed(2) + ' s', volume].filter(Boolean).join(' · ');
+}
+
 const waveforms = new WeakMap();
 const maxWaveformBytes = 256 * 1024 * 1024;
 const maxWaveformDuration = 60 * 60;
@@ -35,6 +44,7 @@ function readWaveform(asset) {
 
 function waveformPath(clip, waveform, columns) {
   const { peaks, secondsPerPeak } = waveform;
+  const gain = enhancementGain(clip);
   const first = clip.offset / secondsPerPeak;
   const step = clipSourceLength(clip) / secondsPerPeak / columns;
   const upper = [], lower = [];
@@ -43,7 +53,7 @@ function waveformPath(clip, waveform, columns) {
     const end = Math.min(peaks.length, Math.ceil(first + (i + 1) * step));
     let peak = 0;
     for (let j = start; j < end; j++) peak = Math.max(peak, peaks[j]);
-    const y = Math.min(peak, 1) * 22;
+    const y = Math.min(peak * gain, 1) * 22;
     upper.push(i + ' ' + (24 - y).toFixed(2));
     lower.push(i + ' ' + (24 + y).toFixed(2));
   }
@@ -71,6 +81,12 @@ function drawWaveform(button, clip, asset, width) {
 
 function decorateAudioClip(lane, button, summary, clip, asset, scale) {
   const width = Math.max(1, lengthOf(clip) * scale);
+  const gain = clipGainLabel(clip);
+  if (gain) {
+    const label = ' · Ganancia ' + gain;
+    button.title += label;
+    button.setAttribute('aria-label', button.getAttribute('aria-label') + label);
+  }
   drawWaveform(button, clip, asset, width);
 
   const layer = element('div', 'volumeLayer');
@@ -98,7 +114,7 @@ function decorateAudioClip(lane, button, summary, clip, asset, scale) {
     line.title = 'Volumen ' + label + ' · Arrastra arriba o abajo';
     line.setAttribute('aria-valuenow', percent);
     line.setAttribute('aria-valuetext', label);
-    summary.textContent = lengthOf(clip).toFixed(2) + ' s · ' + label;
+    summary.textContent = audioClipSummary(clip, label);
   }
   function setVolume(value) {
     const volume = Math.max(0, Math.min(100, Math.round(value))) / 100;

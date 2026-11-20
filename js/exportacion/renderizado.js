@@ -7,10 +7,15 @@ const exportStatus = $('exportStatus');
 const exportDownload = $('downloadExport');
 let exportController, exportUrl;
 
+// H.264 con AAC es lo más compatible; con Opus sigue siendo H.264. El MP4 genérico va el último
+// porque algunos navegadores lo resuelven con VP9, que muchos reproductores y editores no abren.
+const mp4Candidates = level => ['mp4a.40.2', 'opus'].map(audio => 'video/mp4;codecs=' + level + ',' + audio)
+  .concat(['video/mp4;codecs=avc1.420028,mp4a.40.2', 'video/mp4;codecs=avc1,opus', 'video/mp4']);
+
 function exportFormats() {
   const canExportVideo = typeof MediaRecorder === 'function' && typeof exportCanvas.captureStream === 'function';
   const formats = canExportVideo ? [
-    { label: 'MP4', extension: 'mp4', candidates: ['video/mp4;codecs=avc1.420028,mp4a.40.2', 'video/mp4'] },
+    { label: 'MP4', extension: 'mp4', candidates: mp4Candidates('avc1.640028') },
     { label: 'WebM', extension: 'webm', candidates: ['video/webm;codecs=vp8,opus', 'video/webm'] },
   ].map(format => ({ ...format, type: format.candidates.find(type => MediaRecorder.isTypeSupported(type)) }))
     .filter(format => format.type) : [];
@@ -20,7 +25,8 @@ function exportFormats() {
 
 function appendExportSegment(segments, segment) {
   const last = segments.at(-1);
-  if (last && !last.envelope && !segment.envelope && last.clip.asset === segment.clip.asset && last.gain === segment.gain &&
+  if (last && !last.envelope && !segment.envelope && !last.analyze && !segment.analyze &&
+      last.clip.gainDb === segment.clip.gainDb && last.clip.asset === segment.clip.asset && last.gain === segment.gain &&
       clipRate(last.clip) === clipRate(segment.clip) && Math.abs(last.end - segment.start) <= epsilon &&
       Math.abs(last.offset + (last.end - last.start) * clipRate(last.clip) - segment.offset) <= epsilon) {
     last.end = segment.end;
@@ -54,7 +60,8 @@ function buildExportPlan(audioOnly = false) {
     if (!groups.has(clip.track)) groups.set(clip.track, []);
     const range = effectClipRange(clip);
     const envelope = audio && Boolean(keys?.length || clip.fadeIn || clip.fadeOut || hasClipCrossfade(clip));
-    groups.get(clip.track).push({ clip, ...range, asset, gain, envelope });
+    const analyze = audio && Boolean(clip.normalizePeak || clip.noiseReduction?.strength);
+    groups.get(clip.track).push({ clip, ...range, asset, gain, envelope, analyze });
   }
   const visual = [...visualTracks.values()].flatMap(exportLanes);
   const audio = [...audioTracks.values()].flatMap(segments => {
@@ -91,7 +98,7 @@ function waitForExportMedia(media, ready, signal, filename) {
 function createExportReader(segment, mix, signal) {
   if (segment.clip.text) return { media: null, ready: true, play() {}, dispose() {} };
   const still = segment.asset.kind === 'image';
-  const media = element(still ? 'img' : 'video');
+  const media = element(still ? 'img' : mix ? 'audio' : 'video');
   media.preload = 'auto';
   media.playsInline = true;
   media.muted = !mix;
@@ -100,20 +107,20 @@ function createExportReader(segment, mix, signal) {
   const abort = () => controller.abort(signal.reason);
   signal.addEventListener('abort', abort, { once: true });
   if (signal.aborted) abort();
-  let source, gain;
-  if (mix) {
-    source = mix.context.createMediaElementSource(media);
-    gain = mix.context.createGain();
-    gain.gain.value = segment.envelope ? 0 : segment.gain;
-    if (segment.envelope) reader.updateGain = time => {
-      gain.gain.setTargetAtTime(clipAudioGain(segment.clip, time), mix.context.currentTime, 0.008);
-    };
-    source.connect(gain);
-    gain.connect(mix.destination);
-  }
-
-  media.src = segment.asset.url;
+  let processedUrl;
+  const route = mix ? createClipAudioRoute(mix.context, media, mix.destination) : null;
   reader.prepared = (async () => {
+    const analysis = segment.analysis;
+    const offset = segment.offset - (analysis?.origin ?? 0);
+    if (route) {
+      const factor = enhancementGain(segment.clip, analysis);
+      route.set(segment.envelope ? 0 : segment.gain * factor, true);
+      if (segment.envelope) reader.updateGain = time => {
+        route.set(clipAudioGain(segment.clip, time) * factor, !reader.started);
+      };
+    }
+    if (analysis?.blob) processedUrl = URL.createObjectURL(analysis.blob);
+    media.src = processedUrl ?? segment.asset.url;
     if (still) {
       await waitForExportMedia(media, () => media.naturalWidth > 0, controller.signal, segment.asset.name);
       reader.ready = true;
@@ -121,7 +128,7 @@ function createExportReader(segment, mix, signal) {
     }
     await waitForExportMedia(media, () => media.readyState >= 1, controller.signal, segment.asset.name);
     media.playbackRate = clipRate(segment.clip);
-    if (Math.abs(media.currentTime - segment.offset) > 0.0001) media.currentTime = segment.offset;
+    if (Math.abs(media.currentTime - offset) > 0.0001) media.currentTime = Math.max(0, offset);
     await waitForExportMedia(media, () => media.readyState >= 2 && !media.seeking, controller.signal, segment.asset.name);
     reader.ready = true;
   })().catch(error => { if (!reader.disposed) reader.error = error; });
@@ -137,11 +144,11 @@ function createExportReader(segment, mix, signal) {
     reader.disposed = true;
     signal.removeEventListener('abort', abort);
     controller.abort();
-    source?.disconnect();
-    gain?.disconnect();
+    route?.dispose();
     if (!still) media.pause();
     media.removeAttribute('src');
     if (!still) media.load();
+    if (processedUrl) URL.revokeObjectURL(processedUrl);
   };
   return reader;
 }
@@ -277,7 +284,7 @@ async function renderExport(plan, format, canvas, controller, onProgress, settin
     if (mix) for (const track of mix.destination.stream.getAudioTracks()) stream.addTrack(track);
     const pixels = canvas.width * canvas.height;
     const largeMp4 = format.extension === 'mp4' && Math.max(canvas.width, canvas.height) > 1920;
-    const mimeType = largeMp4 && MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : format.type;
+    const mimeType = (largeMp4 ? mp4Candidates('avc1.640033') : [format.type]).find(type => MediaRecorder.isTypeSupported(type)) ?? format.type;
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: Math.round(Math.max(2500000, pixels * 3.3)) });
     recorded = recordExport(recorder, signal);
     const clock = context ? () => context.currentTime : () => performance.now() / 1000;
@@ -384,12 +391,19 @@ async function startExport() {
       const message = (audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %';
       if (exportStatus.textContent !== message) exportStatus.textContent = message;
     };
-    let blob, extension;
+    for (const segment of plan.audio.flat()) {
+      if (!segment.analyze) continue;
+      exportStatus.textContent = 'Preparando audio de «' + segment.asset.name + '»…';
+      segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, controller.signal);
+    }
+    controller.signal.throwIfAborted();
+    let blob, extension, recordedType = '';
     if (audioOnly) {
       blob = await renderMp3(plan, controller, onProgress);
       extension = 'mp3';
     } else {
       const recording = await renderExport(plan, format, exportCanvas, controller, onProgress, settings);
+      recordedType = recording.type;
       extension = /^video\/mp4/i.test(recording.type) ? 'mp4' : /^video\/webm/i.test(recording.type) ? 'webm' : format.extension;
       exportStatus.textContent = 'Preparando el índice de reproducción…';
       blob = await (extension === 'mp4' ? finalizeMp4 : finalizeWebm)(recording, controller.signal);
@@ -402,7 +416,9 @@ async function startExport() {
     exportDownload.textContent = 'Descargar ' + extension.toUpperCase();
     exportDownload.hidden = false;
     exportProgress.value = 1;
-    exportStatus.textContent = audioOnly ? 'MP3 listo para descargar.' : 'Vídeo listo para descargar.';
+    const lacksH264 = extension === 'mp4' && !audioOnly && /codecs=/i.test(recordedType) && !/avc[13]|h264/i.test(recordedType);
+    exportStatus.textContent = audioOnly ? 'MP3 listo para descargar.' : 'Vídeo listo para descargar.' +
+      (lacksH264 ? ' Aviso: este navegador no ha grabado H.264, así que algunos reproductores no abrirán el MP4. Prueba con WebM u otro navegador.' : '');
     exportDownload.focus();
   } catch (error) {
     exportProgress.hidden = true;

@@ -148,7 +148,7 @@ function drawVolumeKeys(layer, summary, clip) {
   line.setAttribute('vector-effect', 'non-scaling-stroke');
   svg.append(line);
   layer.append(svg);
-  summary.textContent = clip.length.toFixed(2) + ' s · Volumen automatizado';
+  summary.textContent = audioClipSummary(clip, 'Volumen automatizado');
   for (const key of keys) {
     const marker = makeButton('◆', () => {
       if (busy) return;

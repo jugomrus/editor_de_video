@@ -21,6 +21,7 @@ function updateSelection() {
   move.disabled = move.options.length < 2;
   updateToolsContext(selected);
   updateVolumeKeyControls();
+  updateAudioEnhancementControls();
   updateCompositionGeometry();
 }
 function chooseClip(clip, multiple) {
@@ -49,6 +50,7 @@ function renderTimeline() {
   cancelClipDrag();
   board.replaceChildren();
   const cutsByTrack = rebuildTransitionCuts();
+  checkPreviewAudioAnalysis();
   const scale = state.zoom;
   const end = Math.max(15, duration() + 3, state.time, (scroller.clientWidth - 148) / scale);
   const step = scale < 12 ? 10 : scale < 26 ? 5 : scale < 52 ? 2 : 1;

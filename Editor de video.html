@@ -15,6 +15,9 @@
 <script defer src="js/edicion/transiciones.js"></script>
 <script defer src="js/edicion/solape-automatico.js"></script>
 <script defer src="js/edicion/efectos-audio.js"></script>
+<script defer src="js/edicion/reduccion-de-ruido.js"></script>
+<script defer src="js/edicion/mejora-de-audio.js"></script>
+<script defer src="js/edicion/controles-de-audio.js"></script>
 <script defer src="js/edicion/audio.js"></script>
 <script defer src="js/edicion/claves-de-volumen.js"></script>
 <script defer src="js/edicion/reproduccion.js"></script>
@@ -90,10 +93,15 @@
         <div class="stageText" id="stageText"></div>
       </div>
       <div class="transport">
-        <button id="previousFrame" type="button" title="Fotograma anterior" aria-label="Fotograma anterior">|◀</button>
-        <button id="play" type="button">▶ Reproducir</button>
-        <button id="nextFrame" type="button" title="Fotograma siguiente" aria-label="Fotograma siguiente">▶|</button>
+        <button id="previousFrame" type="button" title="Fotograma anterior ( , )" aria-label="Fotograma anterior">|◀</button>
+        <button id="play" type="button" title="Reproducir o pausar (Espacio)">▶ Reproducir</button>
+        <button id="nextFrame" type="button" title="Fotograma siguiente ( . )" aria-label="Fotograma siguiente">▶|</button>
         <span class="clock" id="clock">00:00.000 / 00:00.000</span>
+        <div class="mixLevel">
+          <label for="mixPeak">Pico de mezcla</label>
+          <meter id="mixPeak" min="-60" max="0" low="-12" high="-3" optimum="-18" value="-60"></meter>
+          <span id="mixPeakLabel">Silencio</span>
+        </div>
         <span class="hint" id="previewFrameNumber"></span>
       </div>
     </section>
@@ -114,7 +122,7 @@
       </div>
       <section id="tool-montage" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-montage">
         <div class="actions">
-          <button id="toolsSplit" type="button" title="Dividir en la posición del cursor">Dividir</button>
+          <button id="toolsSplit" type="button" title="Dividir en la posición del cursor (S)">Dividir</button>
           <button id="cut">Cortar</button>
           <button id="copy">Copiar</button>
           <button id="paste" title="Pegar en el cursor, a partir de la pista activa">Pegar</button>
@@ -192,6 +200,22 @@
         </section>
         <section class="effectGroup audioEffects" aria-labelledby="audioEffects">
           <h3 id="audioEffects">Efectos de audio</h3>
+          <div class="actions audioEnhancement">
+            <label>Ganancia (dB) <input id="clipGainDb" type="number" min="-36" max="24" step="0.1" value="0"></label>
+            <label><input id="normalizeClipPeak" type="checkbox" title="Objetivo −1 dBFS, con un aumento automático máximo de +24 dB"> Normalizar picos a −1 dBFS</label>
+          </div>
+          <div class="actions audioEnhancement">
+            <span id="noiseModeLabel">Reducción de ruido automática</span>
+            <label>Intensidad <input id="noiseStrength" type="range" min="0" max="100" value="0">
+              <output id="noiseStrengthValue" for="noiseStrength">0 %</output>
+            </label>
+          </div>
+          <div class="actions">
+            <button type="button" id="useAutomaticNoise">Usar modo automático</button>
+            <button type="button" id="captureNoiseSample">Tomar muestra desde el cursor</button>
+            <button type="button" id="compareClipAudio" aria-pressed="false">Comparar sin mejoras</button>
+          </div>
+          <p id="audioEnhancementHint" class="hint" aria-live="polite"></p>
           <p class="hint">Arrastra el efecto o elígelo y pulsa su destino. Usa el corte (+) para el fundido cruzado y los extremos (↗ / ↘) para la entrada o la salida.</p>
           <div class="actions">
             <button type="button" draggable="true" data-effect="audioCross">Fundido cruzado de audio</button>
@@ -227,7 +251,7 @@
     <div class="bar">
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
-      <button id="split" title="Dividir en la posición del cursor">Dividir</button>
+      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button>
     </div>
     <div id="scroller"><div id="board"></div></div>
     <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>

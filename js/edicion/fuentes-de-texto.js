@@ -58,6 +58,7 @@ function loadBundledTextFont(family) {
     for (const face of faces) document.fonts.add(face);
     loadedBundledTextFonts.add(family);
   });
+  font.loading.catch(() => { font.loading = null; });
   return font.loading;
 }
 

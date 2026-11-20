@@ -69,6 +69,7 @@ function readProject(project) {
         validCameraKeys(c.cameraKeys, byId.get(c.asset).duration))) &&
       (c.volumeKeys === undefined || (tracks[c.track].kind === 'audio' &&
         validVolumeKeys(c.volumeKeys, byId.get(c.asset).duration))) &&
+      validAudioEnhancement(c, tracks[c.track].kind, byId.get(c.asset).duration) &&
       Object.keys(audioFades).every(key => c[key] === undefined ||
         (tracks[c.track].kind === 'audio' && Number.isFinite(c[key]) && c[key] >= minTransitionDuration && c[key] <= maxAudioFade)) &&
       Number.isFinite(c.start) && c.start >= 0 && c.start <= maxTimeline &&
@@ -131,10 +132,11 @@ async function openProject(file, recovering = false) {
     if (!project) throw new Error('Formato de proyecto inválido');
     if (dirty && !confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?')) return;
     const families = new Set(project.clips.filter(clip => clip.text).map(clip => clip.text.family));
-    const [fonts] = await Promise.all([
+    const [fonts, bundled] = await Promise.all([
       Promise.all(project.fonts.map(font => loadTextFont(font))),
-      ...[...families].map(loadBundledTextFont),
+      Promise.allSettled([...families].map(loadBundledTextFont)),
     ]);
+    const missingFonts = bundled.some(result => result.status === 'rejected');
     cancelClipDrag();
     endCompositionGesture(true);
     pause();
@@ -157,7 +159,8 @@ async function openProject(file, recovering = false) {
     resetHistory();
     resetPlayer(picture);
     render();
-    const message = recovering ? 'Montaje recuperado.' : 'Proyecto abierto.';
+    const message = (recovering ? 'Montaje recuperado.' : 'Proyecto abierto.') +
+      (missingFonts ? ' No se pudo cargar alguna fuente incluida; el texto usará una fuente de reserva.' : '');
     notice(assets.some(a => !a.url) ? message + ' Usa Vincular carpeta si quedan archivos pendientes.' : message);
     $('restoreRecovery').hidden = true;
     writeRecovery();
@@ -246,6 +249,17 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (event.target.closest('input,select,textarea,[role=slider]')) return;
+  const shortcut = !modifier && !event.altKey && !event.shiftKey && { ' ': 'play', s: 'split', ',': 'previousFrame', '.': 'nextFrame' }[key];
+  if (shortcut) {
+    const onButton = event.target.closest('button,summary,a,[role=tab]');
+    const inTimeline = event.target.closest('#board');
+    // Con la barra espaciadora, un botón fuera de la línea de tiempo conserva su comportamiento nativo.
+    if (key === ' ' && onButton && !inTimeline) return;
+    event.preventDefault();
+    if (key === ' ' && onButton) document.addEventListener('keyup', up => up.preventDefault(), { once: true, capture: true });
+    if (!$(shortcut).disabled) $(shortcut).click();
+    return;
+  }
   const action = modifier ? { x: 'cut', c: 'copy', v: 'paste' }[key] :
     { delete: event.shiftKey ? 'rippleDelete' : 'remove' }[key];
   if (action && !$(action).disabled) { event.preventDefault(); $(action).click(); }
