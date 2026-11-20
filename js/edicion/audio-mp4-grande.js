@@ -113,3 +113,17 @@ async function extractLargeMp4Audio(file, maxBytes) {
   const isolated = mp4Box('moov', bytes.subarray(mvhd.start, mvhd.end), bytes.subarray(track.start, track.end));
   return new Blob([prefix, header, ...parts, isolated], { type: 'audio/mp4' });
 }
+
+async function audioDecodeSource(asset, available) {
+  const { file } = asset;
+  const fits = file.size <= available;
+  const probeSize = 16 * 1024 * 1024;
+  if (!fits || (file.size >= probeSize && (asset.kind === 'video' || /\.(mp4|mov|m4a)$/i.test(file.name)))) {
+    try {
+      return await extractLargeMp4Audio(file, available);
+    } catch (error) {
+      if (!fits) throw new Error('«' + asset.name + '» no cabe en la memoria disponible. ' + error.message, { cause: error });
+    }
+  }
+  return file;
+}

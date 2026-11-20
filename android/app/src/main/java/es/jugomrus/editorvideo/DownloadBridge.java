@@ -37,8 +37,8 @@ public final class DownloadBridge {
     public boolean receiveSharedInChooser() { return activity.receiveSharedInChooser(); }
 
     @JavascriptInterface
-    public void keepExportScreenOn(boolean enabled) {
-        activity.runOnUiThread(() -> activity.keepExportScreenOn(enabled));
+    public void setExportRendering(boolean active, boolean keepScreenOn) {
+        activity.runOnUiThread(() -> activity.setExportRendering(active, keepScreenOn));
     }
 
     @JavascriptInterface

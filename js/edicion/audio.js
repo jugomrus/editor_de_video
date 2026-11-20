@@ -23,7 +23,7 @@ function readWaveform(asset) {
   const result = waveformQueue.then(async () => {
     const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Decoder || asset.duration > maxWaveformDuration) return null;
-    const source = file.size > largeAudioSource ? await extractLargeMp4Audio(file, largeAudioSource) : file;
+    const source = await audioDecodeSource(asset, largeAudioSource - Math.ceil(asset.duration * 8000) * 8);
     const decoder = new Decoder(1, 1, 8000);
     const audio = await decoder.decodeAudioData(await source.arrayBuffer());
     const samplesPerPeak = Math.max(64, Math.ceil(audio.length / 65536));

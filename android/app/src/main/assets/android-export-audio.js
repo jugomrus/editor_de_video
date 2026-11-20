@@ -20,30 +20,32 @@ async function prepareAndroidAudio(plan, signal) {
       throw new Error('El modo experimental todavía no aplica cambios de velocidad, normalización ni reducción de ruido al audio.');
     }
     const sources = new Map();
-    let decodedBytes = 0;
+    const byAsset = new Map();
     for (const segment of segments) {
-      if (sources.has(segment.asset.id)) continue;
+      if (!byAsset.has(segment.asset.id)) byAsset.set(segment.asset.id, []);
+      byAsset.get(segment.asset.id).push(segment);
+    }
+    let retainedBytes = 0;
+    for (const used of byAsset.values()) {
       signal.throwIfAborted();
-      const file = segment.asset.file;
-      const name = '«' + segment.asset.name + '»';
-      if (!file) throw new Error('Vuelve a vincular ' + name + ' para incluir su audio.');
-      const estimate = segment.asset.duration * androidAudioRate * 8;
-      const available = androidAudioMemory - estimate - decodedBytes;
+      const { asset } = used[0];
+      const name = '«' + asset.name + '»';
+      if (!asset.file) throw new Error('Vuelve a vincular ' + name + ' para incluir su audio.');
+      const estimate = Math.ceil(asset.duration * androidAudioRate) * 8;
+      const available = androidAudioMemory - estimate - retainedBytes;
       if (available <= 0) throw new Error('El audio de ' + name + ' supera la memoria reservada para este modo.');
-      const source = file.size > largeAudioSource ? await extractLargeMp4Audio(file, available) : file;
-      if (source.size > available) {
-        throw new Error('El audio de ' + name + ' supera la memoria reservada para este modo.');
-      }
+      const source = await audioDecodeSource(asset, available);
+      signal.throwIfAborted();
       const decoder = new OfflineAudioContext(2, 1, androidAudioRate);
       let audio;
       try { audio = await decoder.decodeAudioData(await source.arrayBuffer()); }
       catch { throw new Error('No se pudo decodificar el audio de ' + name + '.'); }
       signal.throwIfAborted();
-      decodedBytes += audio.length * audio.numberOfChannels * Float32Array.BYTES_PER_ELEMENT;
-      if (decodedBytes > androidAudioMemory || audio.numberOfChannels > 2) {
+      const decodedBytes = audio.length * audio.numberOfChannels * Float32Array.BYTES_PER_ELEMENT;
+      if (retainedBytes + decodedBytes > androidAudioMemory || audio.numberOfChannels > 2) {
         throw new Error('El audio de ' + name + ' excede el límite de memoria o tiene más de dos canales.');
       }
-      sources.set(segment.asset.id, [audio.getChannelData(0), audio.getChannelData(audio.numberOfChannels - 1)]);
+      retainedBytes += await retainAndroidAudio(used, audio, sources, androidAudioMemory - retainedBytes, signal);
     }
     return createAndroidAudioMixer(segments, sources, plan.length);
   } catch (error) {
@@ -53,17 +55,66 @@ async function prepareAndroidAudio(plan, signal) {
   }
 }
 
+function androidAudioOffset(segment) {
+  return Math.round((segment.offset - segment.start) * androidAudioRate);
+}
+
+async function retainAndroidAudio(segments, audio, sources, available, signal) {
+  const clipFrame = time => Math.ceil(time * androidAudioRate);
+  const pieces = segments.map(segment => {
+    const offset = androidAudioOffset(segment);
+    const clamp = value => Math.min(audio.length, Math.max(0, value));
+    return { segment, start: clamp(clipFrame(segment.start) + offset), end: clamp(clipFrame(segment.end) + offset) };
+  }).sort((a, b) => a.start - b.start);
+  const ranges = [];
+  for (const piece of pieces) {
+    let range = ranges.at(-1);
+    if (!range || piece.start > range.end) {
+      range = { start: piece.start, end: piece.end, clips: [] };
+      ranges.push(range);
+    }
+    range.end = Math.max(range.end, piece.end);
+    range.clips.push(piece.segment);
+  }
+  const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
+  const decodedBytes = audio.length * channels.length * Float32Array.BYTES_PER_ELEMENT;
+  const packedBytes = ranges.reduce((sum, range) => sum + (range.end - range.start) * channels.length * 2, 0);
+  if (decodedBytes + packedBytes > available) {
+    const data = { left: channels[0], right: channels.at(-1), start: 0, multiplier: 1 };
+    for (const segment of segments) sources.set(segment, data);
+    return decodedBytes;
+  }
+  for (const range of ranges) {
+    const packed = [];
+    for (const channel of channels) {
+      const output = new Int16Array(range.end - range.start);
+      for (let index = 0; index < output.length; index++) {
+        if (index && index % 262144 === 0) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          signal.throwIfAborted();
+        }
+        const sample = Math.max(-1, Math.min(1, channel[range.start + index]));
+        output[index] = Math.min(32767, Math.round(sample * 32768));
+      }
+      packed.push(output);
+    }
+    const data = { left: packed[0], right: packed.at(-1), start: range.start, multiplier: 1 / 32768 };
+    for (const segment of range.clips) sources.set(segment, data);
+  }
+  return packedBytes;
+}
+
 function createAndroidAudioMixer(segments, sources, duration) {
   const total = Math.ceil(duration * androidAudioRate);
   const active = new Set();
   let nextSegment = 0, cursor = 0;
 
   function mixSegment(segment, samples, count, from, end) {
-    const [left, right] = sources.get(segment.asset.id);
+    const { left, right, start, multiplier } = sources.get(segment);
     const first = Math.max(0, Math.ceil(segment.start * androidAudioRate) - from);
     const last = Math.min(end, Math.ceil(segment.end * androidAudioRate)) - from;
-    const offset = Math.round((segment.offset - segment.start) * androidAudioRate) + from;
-    const factor = enhancementGain(segment.clip);
+    const offset = androidAudioOffset(segment) + from - start;
+    const factor = enhancementGain(segment.clip) * multiplier;
     for (let point = first; point < last; point += 32) {
       const limit = Math.min(last, point + 32);
       const gainAt = frame => clipAudioGain(segment.clip, (from + frame) / androidAudioRate) * factor;

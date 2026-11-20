@@ -2,11 +2,11 @@
 
 const nativeEditor = window.EditorAndroid;
 const androidScreenOption = $('androidScreenOption');
-androidScreenOption.hidden = !nativeEditor.keepExportScreenOn;
+androidScreenOption.hidden = !nativeEditor.setExportRendering;
 window.setAndroidExportScreenOn = active => {
   const option = $('androidKeepScreenOn');
   option.disabled = active;
-  nativeEditor.keepExportScreenOn?.(active && option.checked);
+  nativeEditor.setExportRendering?.(active, active && option.checked);
 };
 const androidExportButton = document.createElement('button');
 androidExportButton.type = 'button';

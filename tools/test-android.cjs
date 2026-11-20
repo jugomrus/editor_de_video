@@ -31,7 +31,7 @@ function mockAndroidBridge() {
     message(text) { mock.message = text; },
     hasSharedVideo() { return Boolean(mock.shared); },
     receiveSharedInChooser() { mock.received = true; return true; },
-    keepExportScreenOn(keep) { (mock.screenStates ??= []).push(keep); },
+    setExportRendering(active, keep) { (mock.renderStates ??= []).push([active, keep]); },
     beginTimelineExport(name, width, height, audio) {
       Object.assign(mock, { name, width, height, audio, samples: [], status: 'Renderizando' });
       return true;
@@ -195,7 +195,7 @@ async function testExport(page, resolution, width, height, work) {
   assert.equal(state.saved.height, height);
   assert.equal(state.saved.samples.filter(sample => sample.last).length, 3);
   assert.equal(state.saved.samples[0].key, true);
-  assert.deepEqual(state.saved.screenStates.slice(-2), [true, false]);
+  assert.deepEqual(state.saved.renderStates.slice(-2), [[true, true], [false, false]]);
   const stream = path.join(work, 'video-' + resolution + '.h264');
   const mp4 = path.join(work, 'video-' + resolution + '.mp4');
   fs.writeFileSync(stream, Buffer.concat(state.saved.samples.map(sample => Buffer.from(sample.bytes, 'base64'))));
@@ -249,6 +249,67 @@ async function testLargeMp4(page, work) {
   fs.writeFileSync(audioFile, Buffer.from(extracted.bytes));
   const output = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,sample_rate', '-of', 'json', audioFile]));
   assert.deepEqual(output.streams, [{ codec_name: 'aac', sample_rate: '48000' }]);
+}
+
+async function testAudioMemoryRegression(page, work) {
+  const original = path.join(work, 'movil-107MB.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=navy:s=1920x1080:r=2:d=40',
+    '-f', 'lavfi', '-i', 'sine=f=420:r=48000:d=40', '-c:v', 'mpeg4', '-b:a', '144k', '-c:a', 'aac', original]);
+  const size = fs.statSync(original).size;
+  const target = 107_000_000;
+  const padding = Buffer.alloc(8);
+  padding.writeUInt32BE(target - size);
+  padding.write('free', 4, 'ascii');
+  fs.appendFileSync(original, padding);
+  fs.truncateSync(original, target);
+  await page.locator('#largeInputTest').setInputFiles(original);
+  const result = await page.evaluate(async () => {
+    const file = $('largeInputTest').files[0];
+    file.arrayBuffer = () => { throw new Error('Se intentó cargar completo el vídeo de 107 MB.'); };
+    const asset = { id: 'android-memory-regression', file, name: file.name, kind: 'video', duration: 40 };
+    const clip = { start: 0, offset: 30, length: 5 };
+    const plan = { audio: [[{ asset, clip, start: 0, offset: 30, end: 5 }]], length: 5 };
+    const signal = new AbortController().signal;
+    const originalEncoder = window.AudioEncoder;
+    window.AudioEncoder = class { static async isConfigSupported() { return { supported: true }; } };
+    try {
+      const mixer = await prepareAndroidAudio(plan, signal);
+      let frames = 0, peak = 0;
+      await mixer.encodeThrough({ encode(data) {
+        const samples = new Float32Array(data.numberOfFrames);
+        data.copyTo(samples, { planeIndex: 0 });
+        frames += samples.length;
+        peak = Math.max(peak, ...samples.map(Math.abs));
+      } }, plan.length, signal);
+      const waveform = await readWaveform(asset);
+      const analyzed = await analyzeClipAudio({ normalizePeak: true }, asset, { offset: 30, start: 0, end: 5 }, signal);
+      const fragment = new File([file, new Uint8Array([0, 0, 0, 8, 109, 111, 111, 102])], 'fragmentado.mp4');
+      const safeFallback = await audioDecodeSource({ file: fragment, name: fragment.name, kind: 'video' }, 128 * 1024 * 1024);
+      let rejectedOverBudget = false;
+      try { await audioDecodeSource({ file: fragment, name: fragment.name, kind: 'video' }, 80 * 1024 * 1024); }
+      catch { rejectedOverBudget = true; }
+      const compact = new Map();
+      const demo = new AudioBuffer({ length: 48000, numberOfChannels: 2, sampleRate: 48000 });
+      const compactBytes = await retainAndroidAudio([
+        { start: 0, offset: 0.25, end: 0.25 }, { start: 0.5, offset: 0.375, end: 0.75 },
+      ], demo, compact, 96 * 1024 * 1024, signal);
+      const compacted = [...compact.values()];
+      return { frames, peak, waveformPeak: Math.max(...waveform.peaks), normalization: analyzed.normalization,
+        fallback: safeFallback === fragment, rejectedOverBudget, compactBytes, sharedRange: compacted[0] === compacted[1],
+        packed: compacted[0].left instanceof Int16Array, rangeStart: compacted[0].start };
+    } finally {
+      window.AudioEncoder = originalEncoder;
+    }
+  });
+  assert.equal(result.frames, 240000);
+  assert.ok(result.peak > 0.05);
+  assert.ok(result.waveformPeak > 0.05);
+  assert.ok(result.normalization > 1);
+  assert.equal(result.fallback, true);
+  assert.equal(result.rejectedOverBudget, true);
+  assert.equal(result.compactBytes, 72000);
+  assert.ok(result.sharedRange && result.packed);
+  assert.equal(result.rangeStart, 12000);
 }
 
 async function testNativeAudioPaths(page) {
@@ -338,8 +399,9 @@ async function main() {
     await testExport(page, '2160', 3840, 2160, work);
     await testNativeAudioPaths(page);
     await testLargeMp4(page, work);
+    await testAudioMemoryRegression(page, work);
     assert.deepEqual(errors, []);
-    console.log('Correcto: carga, gestos, fundidos, recuperación, reenlace, H.264 en calidad a 1080p y 4K, mezcla y contrato AAC simulado, pantalla activa, extracción de audio de un MP4 de más de 256 MiB y acción de compartir.');
+    console.log('Correcto: carga, gestos, fundidos, recuperación, reenlace, H.264 en calidad a 1080p y 4K, mezcla y contrato AAC simulado, pantalla activa, audio conservado en el caso de 107 MB, extracción en más de 256 MiB y acción de compartir.');
   } finally {
     if (browser) await browser.close();
     fs.rmSync(work, { recursive: true, force: true });

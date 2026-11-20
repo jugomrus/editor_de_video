@@ -45,7 +45,7 @@ public final class EditorActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        setExportRendering(false, false);
         web.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -161,7 +161,14 @@ public final class EditorActivity extends Activity {
         return useSharedVideo;
     }
 
-    void keepExportScreenOn(boolean enabled) {
+    void setExportRendering(boolean active, boolean keepScreenOn) {
+        if (web != null && !isFinishing() && !isDestroyed()) {
+            web.setRendererPriorityPolicy(active ? WebView.RENDERER_PRIORITY_IMPORTANT : WebView.RENDERER_PRIORITY_BOUND, !active);
+        }
+        keepExportScreenOn(active && keepScreenOn);
+    }
+
+    private void keepExportScreenOn(boolean enabled) {
         if (enabled && !isFinishing() && !isDestroyed()) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {

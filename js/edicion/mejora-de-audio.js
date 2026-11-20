@@ -43,7 +43,8 @@ async function analyzeClipAudio(clip, asset, range, signal) {
   if (!file) throw new Error('Vuelve a vincular «' + name + '» para aplicar los ajustes de audio.');
   const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!Decoder) throw new Error('El navegador no permite analizar el audio.');
-  if (asset.duration * analysisSampleRate * 8 > maxAudioAnalysisBytes) {
+  const available = maxAudioAnalysisBytes - Math.ceil(asset.duration * analysisSampleRate) * 8;
+  if (available <= 0) {
     throw new Error('«' + name + '» supera el límite de análisis local. Importa un fragmento más corto o usa la ganancia manual.');
   }
   const first = range.offset;
@@ -55,10 +56,10 @@ async function analyzeClipAudio(clip, asset, range, signal) {
   const decoder = new Decoder(1, 1, analysisSampleRate);
   let audio;
   try {
-    const source = file.size > largeAudioSource ? await extractLargeMp4Audio(file, maxAudioAnalysisBytes) : file;
+    const source = await audioDecodeSource(asset, available);
     audio = await decoder.decodeAudioData(await source.arrayBuffer());
   } catch (error) {
-    throw new Error('El navegador no pudo analizar la pista de audio de «' + name + '».', { cause: error });
+    throw new Error('No se pudo analizar la pista de «' + name + '». ' + (error?.message ?? ''), { cause: error });
   }
   signal.throwIfAborted();
   if (audio.length * audio.numberOfChannels * 4 > maxAudioAnalysisBytes) {
