@@ -10,19 +10,49 @@ import android.net.Uri;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.IntConsumer;
 
 final class Mp4Export {
     private Mp4Export() {}
 
-    static void run(Context context, Uri source, File output, IntConsumer progress) throws IOException {
+    record AudioTrack(int index, String label) {}
+    record AudioOptions(List<AudioTrack> tracks, boolean hasAudio) {}
+
+    static AudioOptions audioOptions(Context context, Uri source) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(context, source, null);
+            List<AudioTrack> tracks = new ArrayList<>();
+            boolean hasAudio = false;
+            int audioNumber = 0;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime == null || !mime.startsWith("audio/")) continue;
+                hasAudio = true;
+                audioNumber++;
+                if (!MediaFormat.MIMETYPE_AUDIO_AAC.equals(mime)) continue;
+                String language = format.getString(MediaFormat.KEY_LANGUAGE);
+                String label = "Pista " + audioNumber + " · AAC";
+                if (language != null && !language.isEmpty() && !"und".equals(language)) label += " · " + language;
+                tracks.add(new AudioTrack(i, label));
+            }
+            return new AudioOptions(tracks, hasAudio);
+        } finally {
+            extractor.release();
+        }
+    }
+
+    static void run(Context context, Uri source, File output, int selectedAudio, IntConsumer progress) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         try {
             extractor.setDataSource(context, source, null);
             MediaMuxer muxer = new MediaMuxer(output.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             try {
-                copyTracks(extractor, muxer, progress);
+                copyTracks(extractor, muxer, selectedAudio, progress);
             } finally {
                 muxer.release();
             }
@@ -31,7 +61,7 @@ final class Mp4Export {
         }
     }
 
-    private static void copyTracks(MediaExtractor extractor, MediaMuxer muxer, IntConsumer progress) throws IOException {
+    private static void copyTracks(MediaExtractor extractor, MediaMuxer muxer, int selectedAudio, IntConsumer progress) throws IOException {
         int[] destinations = new int[extractor.getTrackCount()];
         Arrays.fill(destinations, -1);
         int video = -1;
@@ -41,8 +71,9 @@ final class Mp4Export {
             MediaFormat format = extractor.getTrackFormat(i);
             String mime = format.getString(MediaFormat.KEY_MIME);
             if (mime != null && mime.startsWith("video/")) {
-                if (video >= 0 || !MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
-                    throw new IOException("Selecciona un MP4 con una sola pista H.264.");
+                if (video >= 0 || !(MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)
+                        || MediaFormat.MIMETYPE_VIDEO_HEVC.equals(mime))) {
+                    throw new IOException("Selecciona un MP4 con una sola pista H.264 o HEVC.");
                 }
                 video = i;
                 if (format.containsKey(MediaFormat.KEY_ROTATION)) {
@@ -50,9 +81,8 @@ final class Mp4Export {
                     if (angle == 90 || angle == 180 || angle == 270) muxer.setOrientationHint(angle);
                 }
             } else if (mime != null && mime.startsWith("audio/")) {
-                if (audio || !MediaFormat.MIMETYPE_AUDIO_AAC.equals(mime)) {
-                    throw new IOException("Selecciona un MP4 con una pista AAC o sin audio.");
-                }
+                if (i != selectedAudio) continue;
+                if (!MediaFormat.MIMETYPE_AUDIO_AAC.equals(mime)) throw new IOException("La pista elegida requiere audio AAC.");
                 audio = true;
             } else continue;
             if (format.containsKey(MediaFormat.KEY_DURATION)) {
@@ -61,7 +91,8 @@ final class Mp4Export {
             destinations[i] = muxer.addTrack(format);
             extractor.selectTrack(i);
         }
-        if (video < 0) throw new IOException("El archivo carece de vídeo H.264.");
+        if (video < 0) throw new IOException("El archivo carece de vídeo H.264 o HEVC.");
+        if (selectedAudio >= 0 && !audio) throw new IOException("La pista de audio elegida ya no está disponible.");
 
         muxer.start();
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();

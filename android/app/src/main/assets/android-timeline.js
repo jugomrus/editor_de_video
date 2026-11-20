@@ -20,17 +20,27 @@ function seekAndroidTimeline(time, updateControls = true) {
   centerAndroidPlayhead();
 }
 
-function zoomAndroidTimeline(factor) {
-  const scale = Math.round(state.zoom * factor);
-  androidZoom.value = String(Math.max(Number(androidZoom.min), Math.min(Number(androidZoom.max), scale)));
+function setAndroidTimelineZoom(scale) {
+  scale = Math.round(scale);
+  const next = Math.max(Number(androidZoom.min), Math.min(Number(androidZoom.max), scale));
+  if (next === state.zoom) return;
+  androidZoom.value = String(next);
   androidZoom.dispatchEvent(new Event('input'));
+}
+
+function zoomAndroidTimeline(factor) {
+  setAndroidTimelineZoom(state.zoom * factor);
   centerAndroidPlayhead();
 }
 
-const androidEditClips = makeButton('Editar clips', () => {
+function setAndroidEditMode(editing) {
   cancelClipDrag();
-  const scrolling = androidTimeline.classList.toggle('androidTimelinePan');
-  androidEditClips.setAttribute('aria-pressed', String(!scrolling));
+  androidTimeline.classList.toggle('androidTimelinePan', !editing);
+  androidEditClips.setAttribute('aria-pressed', String(editing));
+}
+
+const androidEditClips = makeButton('Editar clips', () => {
+  setAndroidEditMode(androidTimeline.classList.contains('androidTimelinePan'));
 });
 androidEditClips.setAttribute('aria-pressed', 'false');
 androidTimeline.classList.add('androidTimelinePan');
@@ -55,7 +65,7 @@ androidNavigation.append(androidFirst, androidLast, androidZoomOut, androidZoomI
 const androidPositionRow = element('div', 'androidTimelinePosition');
 androidPositionRow.append(androidPosition, androidPositionText);
 androidTimelineBar.append(androidNavigation, androidPositionRow,
-  element('p', 'hint', 'Desliza para recorrer el montaje. Activa Editar clips para moverlos o recortarlos.'));
+  element('p', 'hint', 'Desliza para recorrer el montaje, pellizca para hacer zoom y mantén pulsado un clip para editarlo.'));
 androidTimeline.before(androidTimelineBar);
 document.querySelector('.timelineFoot small:last-child').hidden = true;
 

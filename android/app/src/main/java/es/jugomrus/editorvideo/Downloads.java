@@ -1,6 +1,8 @@
 package es.jugomrus.editorvideo;
 
+import android.content.ClipData;
 import android.content.ContentResolver;
+import android.content.Intent;
 import android.content.ContentValues;
 import android.net.Uri;
 import android.os.Environment;
@@ -28,6 +30,14 @@ final class Downloads {
         if (resolver.update(uri, values, null, null) != 1) {
             throw new IOException("Android no pudo guardar el archivo de salida.");
         }
+    }
+
+    static Intent share(Uri uri, String mime) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(ClipData.newRawUri("Exportación", uri));
+        return Intent.createChooser(send, "Compartir exportación");
     }
 
     static void discard(ContentResolver resolver, Uri uri) {

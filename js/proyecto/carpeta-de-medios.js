@@ -1,52 +1,84 @@
 'use strict';
 
 const folderKey = location.pathname;
-
-async function folderStore(mode, operation) {
-  const database = await new Promise((resolve, reject) => {
-    const request = indexedDB.open('editor-video-local-carpetas', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('carpetas');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  try {
-    return await new Promise((resolve, reject) => {
-      const transaction = database.transaction('carpetas', mode);
-      const request = operation(transaction.objectStore('carpetas'));
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally { database.close(); }
-}
-
+const folderStore = (mode, operation) => localProjectStore('editor-video-local-carpetas', 'carpetas', mode, operation);
 const mediaIdentity = ({ name, size, modified, lastModified }) => JSON.stringify([name, size, modified ?? lastModified]);
+const mediaMatchKey = ({ name, size }) => JSON.stringify([name, size]);
 
-function linkFolderFile(file, pending) {
-  const key = mediaIdentity(file);
-  const assets = pending.get(key);
-  if (!assets) return 0;
-  for (const asset of assets) Object.assign(asset, { file, url: URL.createObjectURL(file) });
-  pending.delete(key);
-  return assets.length;
+function groupMediaFiles(files) {
+  const groups = new Map();
+  for (const file of files) {
+    const key = mediaMatchKey(file);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(file);
+  }
+  return groups;
 }
 
-async function scanMediaFolder(folder, pending, names) {
-  let count = 0;
+async function scanMediaFolder(folder, missing) {
+  const files = [];
   const folders = [folder];
-  while (folders.length && pending.size) {
-    const current = folders.pop();
+  const names = new Set(missing.map(asset => asset.name));
+  const keys = new Set(missing.map(mediaMatchKey));
+  while (folders.length) {
+    const { handle, path } = folders.pop();
     try {
-      for await (const entry of current.values()) {
-        if (entry.kind === 'directory') folders.push(entry);
+      for await (const entry of handle.values()) {
+        const entryPath = path + '/' + entry.name;
+        if (entry.kind === 'directory') folders.push({ handle: entry, path: entryPath });
         else if (names.has(entry.name)) {
-          try { count += linkFolderFile(await entry.getFile(), pending); }
-          catch { /* Otro archivo de la carpeta puede seguir disponible. */ }
-          if (!pending.size) break;
+          try {
+            const file = await entry.getFile();
+            if (keys.has(mediaMatchKey(file))) {
+              files.push({ file, path: entryPath });
+            }
+          } catch { /* Otro archivo de la carpeta puede seguir disponible. */ }
         }
       }
     } catch { /* La subcarpeta puede haber cambiado durante la lectura. */ }
   }
-  return count;
+  return files;
+}
+
+function chooseMediaMatch(asset, matches) {
+  const dialog = element('dialog');
+  dialog.setAttribute('aria-label', 'Elegir archivo para vincular');
+  const options = element('select');
+  options.setAttribute('aria-label', 'Archivos coincidentes');
+  matches.forEach(({ file, path }, index) => {
+    const modified = file.lastModified ? ' · ' + new Date(file.lastModified).toLocaleString() : '';
+    options.add(new Option((path || file.name + ' · archivo ' + (index + 1)) + modified, String(index)));
+  });
+  const actions = element('div', 'actions');
+  actions.append(makeButton('Omitir', () => dialog.close('')), makeButton('Vincular', () => dialog.close(options.value), 'primary'));
+  dialog.append(element('h2', '', 'Elegir archivo para vincular'),
+    element('p', 'hint', 'Hay varias coincidencias para «' + asset.name + '».'), options, actions);
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      const selected = dialog.returnValue === '' ? null : matches[Number(dialog.returnValue)]?.file;
+      dialog.remove();
+      resolve(selected);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
+async function linkMediaMatches(missing, files, auto) {
+  const groups = groupMediaFiles(files.map(({ file }) => file));
+  const paths = new Map(files.map(({ file, path }) => [file, path]));
+  let linked = 0, ambiguous = 0;
+  for (const asset of missing) {
+    const candidates = groups.get(mediaMatchKey(asset));
+    if (!candidates?.length) continue;
+    if (auto && candidates.length > 1) { ambiguous++; continue; }
+    const file = candidates.length === 1 ? candidates[0]
+      : await chooseMediaMatch(asset, candidates.map(item => ({ file: item, path: paths.get(item) })));
+    if (!file) continue;
+    Object.assign(asset, { file, url: URL.createObjectURL(file) });
+    linked++;
+  }
+  return { linked, ambiguous };
 }
 
 async function reconnectMedia({ auto = false, files } = {}) {
@@ -60,7 +92,8 @@ async function reconnectMedia({ auto = false, files } = {}) {
 
   busy = true;
   updateHistoryButtons();
-  $('open').disabled = $('import').disabled = $('linkMediaFolder').disabled = true;
+  const controls = ['open', 'import', 'linkMediaFolder', 'linkMediaFiles'].map($);
+  controls.forEach(control => { control.disabled = true; });
   try {
     let folder;
     let remembered = false;
@@ -75,44 +108,39 @@ async function reconnectMedia({ auto = false, files } = {}) {
       } catch { /* Se puede usar la carpeta aunque no se pueda recordar. */ }
     }
 
-    const pending = new Map();
-    for (const asset of missing) {
-      const key = mediaIdentity(asset);
-      if (!pending.has(key)) pending.set(key, []);
-      pending.get(key).push(asset);
-    }
-    let count = 0;
-    if (pending.size) {
-      if (folder) count = await scanMediaFolder(folder, pending, new Set(missing.map(asset => asset.name)));
-      else for (const file of files) count += linkFolderFile(file, pending);
-    }
-
-    if (count) render();
-    if (!auto || count) {
-      const left = missing.length - count;
-      const summary = missing.length ? 'Archivos vinculados: ' + count + ' de ' + missing.length + '.' : 'El proyecto no tiene medios pendientes.';
-      const next = left ? ' Para los pendientes, selecciona la carpeta que contiene los originales o vuelve a importarlos.' : '';
-      const persistence = remembered ? ' Carpeta recordada para próximas aperturas mientras conserve el permiso.' :
-        !auto ? ' Esta selección solo se usa en la sesión actual.' : '';
+    const candidates = folder && missing.length
+      ? await scanMediaFolder({ handle: folder, path: folder.name }, missing)
+      : (files ?? []).map(file => ({ file, path: file.webkitRelativePath }));
+    const { linked, ambiguous } = await linkMediaMatches(missing, candidates, auto);
+    if (linked) render();
+    if (!auto || linked || ambiguous) {
+      const summary = missing.length ? 'Archivos vinculados: ' + linked + ' de ' + missing.length + '.'
+        : 'El proyecto no tiene medios pendientes.';
+      const next = ambiguous ? ' Hay varias coincidencias. Usa Vincular archivos para elegir.'
+        : linked < missing.length ? ' Usa Vincular archivos para seleccionar los originales pendientes.' : '';
+      const persistence = remembered ? ' Carpeta recordada para próximas aperturas mientras conserve el permiso.'
+        : !auto ? ' Esta selección solo se usa en la sesión actual.' : '';
       notice(summary + next + persistence);
     }
   } catch (error) {
     if (auto || error.name === 'AbortError') return;
     if (error.name === 'SecurityError' || error.name === 'NotSupportedError' || error.name === 'NotAllowedError') {
-      // La selección de carpeta alternativa se ofrece en el siguiente clic.
       $('linkMediaFolder').onclick = () => $('mediaFolderInput').click();
-      notice('El navegador no permitió guardar el acceso. Pulsa de nuevo Vincular carpeta para usarla en esta sesión.');
-    } else notice('No se ha podido leer la carpeta de medios.');
+      notice('El navegador no permitió guardar el acceso. Usa Vincular archivos para elegir los medios originales.');
+    } else notice('No se han podido leer los medios seleccionados.');
   } finally {
     busy = false;
-    $('open').disabled = $('import').disabled = $('linkMediaFolder').disabled = false;
+    controls.forEach(control => { control.disabled = false; });
     updateHistoryButtons();
   }
 }
 
 $('linkMediaFolder').onclick = () => reconnectMedia();
-$('mediaFolderInput').onchange = event => {
-  const files = [...event.target.files];
-  event.target.value = '';
-  if (files.length) reconnectMedia({ files });
-};
+$('linkMediaFiles').onclick = () => $('mediaRelinkInput').click();
+for (const input of [$('mediaFolderInput'), $('mediaRelinkInput')]) {
+  input.onchange = event => {
+    const files = [...event.target.files];
+    event.target.value = '';
+    if (files.length) reconnectMedia({ files });
+  };
+}

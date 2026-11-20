@@ -36,6 +36,8 @@ public final class EditorActivity extends Activity {
     private DownloadBridge bridge;
     private ValueCallback<Uri[]> fileCallback;
     private boolean pickingVideo;
+    private volatile Uri sharedVideo;
+    private volatile boolean useSharedVideo;
 
     @Override
     public void onCreate(Bundle state) {
@@ -74,6 +76,14 @@ public final class EditorActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (useSharedVideo && fileCallback == null) {
+                    Uri source = sharedVideo;
+                    useSharedVideo = false;
+                    sharedVideo = null;
+                    setIntent(new Intent(EditorActivity.this, EditorActivity.class));
+                    callback.onReceiveValue(source == null ? null : new Uri[]{source});
+                    return true;
+                }
                 if (fileCallback != null || params.getMode() > FileChooserParams.MODE_OPEN_MULTIPLE) {
                     callback.onReceiveValue(null);
                     if (fileCallback == null) message("Selecciona los archivos individualmente en Android.");
@@ -91,7 +101,76 @@ public final class EditorActivity extends Activity {
             }
         });
         pickingVideo = state != null && state.getBoolean("pickingVideo");
+        receiveVideo(getIntent());
         web.loadUrl(PAGE);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        receiveVideo(intent);
+        web.evaluateJavascript("window.offerSharedAndroidVideo?.()", null);
+    }
+
+    private void receiveVideo(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())
+                || intent.getType() == null || !intent.getType().startsWith("video/")
+                || (intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) return;
+        Uri source = Build.VERSION.SDK_INT >= 33
+            ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
+            : legacySharedUri(intent);
+        if (source == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+            source = intent.getClipData().getItemAt(0).getUri();
+        }
+        if (source != null && "content".equals(source.getScheme())
+                && checkCallingOrSelfUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    == PackageManager.PERMISSION_GRANTED) {
+            sharedVideo = source;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private Uri legacySharedUri(Intent intent) {
+        Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        return stream instanceof Uri uri ? uri : null;
+    }
+
+    boolean hasSharedVideo() { return sharedVideo != null; }
+
+    boolean receiveSharedInChooser() {
+        useSharedVideo = hasSharedVideo();
+        return useSharedVideo;
+    }
+
+    void startTimelineExport(TimelineMuxJob job) {
+        if (isFinishing() || isDestroyed()) {
+            TimelineMuxJob.claim(job.id);
+            job.fail("El editor se ha cerrado.");
+            return;
+        }
+        Intent export = new Intent(this, ExportService.class).putExtra("timelineJob", job.id);
+        try { startForegroundService(export); }
+        catch (IllegalStateException | SecurityException error) {
+            TimelineMuxJob.claim(job.id);
+            job.fail("Android no permitió iniciar la exportación.");
+        }
+    }
+
+    void shareExport(Uri result, String mime) {
+        if (result == null || isFinishing() || isDestroyed()) return;
+        try { startActivity(Downloads.share(result, mime)); }
+        catch (ActivityNotFoundException error) { message("Android no encontró una aplicación para compartir."); }
+    }
+
+    void offerExportShare(Uri result, String mime) {
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+            .setTitle("Exportación guardada")
+            .setMessage("Archivo disponible en Descargas / Editor de vídeo.")
+            .setNegativeButton("Cerrar", null)
+            .setPositiveButton("Compartir", (dialog, which) -> shareExport(result, mime))
+            .show();
     }
 
     private WebResourceResponse localAsset(Uri uri) {
@@ -109,7 +188,9 @@ public final class EditorActivity extends Activity {
                             .replace("media-src blob:", "connect-src blob:; media-src blob:")
                             .replace("</head>", "<link rel=\"stylesheet\" href=\"android-timeline.css\">"
                                 + "<script defer src=\"android-editor.js\"></script>"
-                                + "<script defer src=\"android-timeline.js\"></script></head>");
+                                + "<script defer src=\"android-timeline.js\"></script>"
+                                + "<script defer src=\"android-gestures.js\"></script>"
+                                + "<script defer src=\"android-webcodecs.js\"></script></head>");
                         return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(
                             html.getBytes(StandardCharsets.UTF_8)));
                     }
@@ -128,7 +209,7 @@ public final class EditorActivity extends Activity {
         if (isFinishing() || isDestroyed() || pickingVideo) return;
         new AlertDialog.Builder(this)
             .setTitle("Prueba de exportación en segundo plano")
-            .setMessage("Selecciona un MP4 H.264 con audio AAC o sin audio. Se guardará una copia "
+            .setMessage("Selecciona un MP4 H.264 o HEVC con audio AAC o sin audio. Se guardará una copia "
                 + "en Descargas mientras puedes bloquear la pantalla. Esta prueba utiliza el archivo original.")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Seleccionar MP4", (dialog, which) -> {
@@ -174,7 +255,35 @@ public final class EditorActivity extends Activity {
             message("Selecciona un archivo de vídeo local.");
             return;
         }
+        new Thread(() -> {
+            try {
+                var options = Mp4Export.audioOptions(this, source);
+                runOnUiThread(() -> chooseExportAudio(source, options));
+            } catch (IOException | RuntimeException error) {
+                runOnUiThread(() -> message("Android no pudo leer las pistas del vídeo."));
+            }
+        }, "Inspección de pistas MP4").start();
+    }
+
+    private void chooseExportAudio(Uri source, Mp4Export.AudioOptions audio) {
+        if (isFinishing() || isDestroyed()) return;
+        var tracks = audio.tracks();
+        if (!audio.hasAudio() || tracks.size() == 1) {
+            startSourceExport(source, tracks.isEmpty() ? -1 : tracks.get(0).index());
+            return;
+        }
+        String[] choices = new String[tracks.size() + 1];
+        for (int i = 0; i < tracks.size(); i++) choices[i] = tracks.get(i).label();
+        choices[tracks.size()] = tracks.isEmpty() ? "Sin audio · las pistas no son AAC" : "Sin audio";
+        new AlertDialog.Builder(this).setTitle("Pista de audio del MP4").setNegativeButton("Cancelar", null)
+            .setItems(choices, (dialog, selected) ->
+                startSourceExport(source, selected == tracks.size() ? -1 : tracks.get(selected).index()))
+            .show();
+    }
+
+    private void startSourceExport(Uri source, int selectedAudio) {
         Intent export = new Intent(this, ExportService.class).setData(source)
+            .putExtra("selectedAudio", selectedAudio)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startForegroundService(export);

@@ -8,14 +8,20 @@
     <application android:label="Editor de vídeo" android:allowBackup="false"
         android:icon="@android:drawable/ic_media_play" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".EditorActivity" android:exported="true"
+        <activity android:name="es.jugomrus.editorvideo.EditorActivity" android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="keyboardHidden|orientation|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
         </activity>
-        <service android:name=".ExportService" android:exported="false"
+        <service android:name="es.jugomrus.editorvideo.ExportService" android:exported="false"
             android:foregroundServiceType="mediaProcessing|dataSync" />
     </application>
 </manifest>

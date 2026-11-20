@@ -142,15 +142,17 @@ async function openProject(file, recovering = false) {
     cancelClipDrag();
     endCompositionGesture(true);
     pause();
-    const previous = new Map(state.assets.filter(a => a.url).map(a => [mediaIdentity(a), a]));
+    const previous = state.assets.filter(asset => asset.url);
+    const candidates = groupMediaFiles(previous);
     const assets = project.assets.map(asset => {
-      const original = previous.get(mediaIdentity(asset));
+      const matches = candidates.get(mediaMatchKey(asset));
+      const original = matches?.length === 1 ? matches[0] : null;
       return { ...asset, url: original?.url ?? null, file: original?.file ?? null,
         videoWidth: original?.videoWidth ?? asset.videoWidth, videoHeight: original?.videoHeight ?? asset.videoHeight,
         hasAudio: original?.hasAudio ?? asset.hasAudio };
     });
     const reused = new Set(assets.map(a => a.url));
-    for (const original of previous.values()) if (!reused.has(original.url)) URL.revokeObjectURL(original.url);
+    for (const original of previous) if (!reused.has(original.url)) URL.revokeObjectURL(original.url);
     Object.assign(state, { assets, tracks: project.tracks, clips: project.clips, transitions: project.transitions, time: 0, source: null, active: 0, selection: new Set() });
     setProjectTextFonts(fonts);
     $('projectName').value = project.name;
@@ -163,7 +165,7 @@ async function openProject(file, recovering = false) {
     render();
     const message = (recovering ? 'Montaje recuperado.' : 'Proyecto abierto.') +
       (missingFonts ? ' No se pudo cargar alguna fuente incluida; el texto usará una fuente de reserva.' : '');
-    notice(assets.some(a => !a.url) ? message + ' Usa Vincular carpeta si quedan archivos pendientes.' : message);
+    notice(assets.some(a => !a.url) ? message + ' Usa Vincular archivos si quedan medios pendientes.' : message);
     $('restoreRecovery').hidden = true;
     writeRecovery();
     opened = true;

@@ -19,6 +19,7 @@ function exportFormats() {
     { label: 'WebM', extension: 'webm', candidates: ['video/webm;codecs=vp8,opus', 'video/webm'] },
   ].map(format => ({ ...format, type: format.candidates.find(type => MediaRecorder.isTypeSupported(type)) }))
     .filter(format => format.type) : [];
+  if (window.androidRenderExport) formats.push({ label: 'MP4 experimental · sin audio', extension: 'android-mp4' });
   if (canExportMp3()) formats.push({ label: 'MP3 · Solo audio', extension: 'mp3' });
   return formats;
 }
@@ -312,7 +313,7 @@ async function renderExport(plan, format, canvas, controller, onProgress, settin
 function clearExportDownload() {
   if (exportUrl) URL.revokeObjectURL(exportUrl);
   exportUrl = null;
-  exportDownload.hidden = true;
+  exportDownload.hidden = $('shareNativeExport').hidden = true;
   exportDownload.removeAttribute('href');
 }
 
@@ -327,6 +328,9 @@ function updateExportSummary() {
   exportCanvas.hidden = true;
   exportStatus.textContent = 'Duración del montaje · ' + clockText(duration()) + '.';
   const audioOnly = $('exportFormat').value === 'mp3';
+  $('exportVisibilityHint').textContent = $('exportFormat').value === 'android-mp4'
+    ? 'Modo experimental para montajes sin audio activo. Android puede suspender el renderizador al bloquear la pantalla.'
+    : 'El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.';
   $('editExportFrame').hidden = audioOnly;
   if (audioOnly) {
     $('exportDimensions').textContent = 'Solo audio · Estéreo · 44,1 kHz · ' + mp3Bitrate + ' kbps';
@@ -365,6 +369,7 @@ async function startExport() {
   const format = exportFormats().find(item => item.extension === $('exportFormat').value);
   if (!format) { exportStatus.textContent = 'El formato seleccionado no está disponible.'; return; }
   const audioOnly = format.extension === 'mp3';
+  const nativeMp4 = format.extension === 'android-mp4';
   let plan, settings;
   try {
     if (!audioOnly) settings = readExportSettings();
@@ -381,7 +386,7 @@ async function startExport() {
   exportProgress.value = 0;
   exportStatus.textContent = 'Preparando los clips…';
   const onVisibility = () => {
-    if (document.hidden) controller.abort(new Error('Renderizado interrumpido al ocultar la pestaña. Puedes iniciarlo de nuevo.'));
+    if (!nativeMp4 && document.hidden) controller.abort(new Error('Renderizado interrumpido al ocultar la pestaña. Puedes iniciarlo de nuevo.'));
   };
   document.addEventListener('visibilitychange', onVisibility);
   try {
@@ -391,12 +396,20 @@ async function startExport() {
       const message = (audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %';
       if (exportStatus.textContent !== message) exportStatus.textContent = message;
     };
-    for (const segment of plan.audio.flat()) {
+    for (const segment of nativeMp4 ? [] : plan.audio.flat()) {
       if (!segment.analyze) continue;
       exportStatus.textContent = 'Preparando audio de «' + segment.asset.name + '»…';
       segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, controller.signal);
     }
     controller.signal.throwIfAborted();
+    const name = $('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Montaje';
+    if (nativeMp4) {
+      await window.androidRenderExport(plan, exportCanvas, controller, onProgress, settings, name);
+      exportStatus.textContent = 'MP4 guardado en Descargas / Editor de vídeo.';
+      $('shareNativeExport').hidden = false;
+      exportProgress.value = 1;
+      return;
+    }
     let blob, extension, recordedType = '';
     if (audioOnly) {
       blob = await renderMp3(plan, controller, onProgress);
@@ -409,7 +422,7 @@ async function startExport() {
       blob = await (extension === 'mp4' ? finalizeMp4 : finalizeWebm)(recording, controller.signal);
     }
     controller.signal.throwIfAborted();
-    const name = $('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Montaje';
+
     exportUrl = URL.createObjectURL(blob);
     exportDownload.href = exportUrl;
     exportDownload.download = name + '.' + extension;

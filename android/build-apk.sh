@@ -29,8 +29,21 @@ jdk="${JAVA_HOME:+$JAVA_HOME/bin/}"
 "$tools/d8" --lib "$platform" --min-api 29 --output "$work/dex" "$work/classes.jar"
 
 manifest="$project/android/app/src/main/AndroidManifest.xml"
-sed '1s/<manifest /<manifest package="es.jugomrus.editorvideo" android:versionCode="2" android:versionName="0.1.1" /' \
+settings="$project/android/app/build.gradle"
+version_code="$(awk '$1 == "versionCode" { print $2; exit }' "$settings")"
+version_name="$(awk '$1 == "versionName" { print $2; exit }' "$settings" | tr -d "'")"
+default_app_id="$(awk '$1 == "applicationId" { print $2; exit }' "$settings" | tr -d "'")"
+app_id="${ANDROID_APP_ID:-$default_app_id}"
+if [[ ! "$version_code" =~ ^[0-9]+$ || ! "$version_name" =~ ^[0-9]+(\.[0-9]+)+$ ||
+      ! "$app_id" =~ ^[a-zA-Z][a-zA-Z0-9_.]+$ ]]; then
+    echo 'Revisa el identificador de aplicación y la versión en android/app/build.gradle.' >&2
+    exit 1
+fi
+sed "1s/<manifest /<manifest package=\"$app_id\" android:versionCode=\"$version_code\" android:versionName=\"$version_name\" /" \
     "$manifest" > "$work/AndroidManifest.xml"
+if [[ "$app_id" != "$default_app_id" ]]; then
+    sed -i 's/android:label="Editor de vídeo"/android:label="Editor de vídeo (prueba)"/' "$work/AndroidManifest.xml"
+fi
 "$tools/aapt2" link -I "$platform" -A "$work/assets" --manifest "$work/AndroidManifest.xml" \
     --min-sdk-version 29 --target-sdk-version 35 --debug-mode -o "$work/unsigned.apk"
 zip -qj "$work/unsigned.apk" "$work/dex/classes.dex"

@@ -12,7 +12,9 @@ public final class DownloadBridge {
     private final EditorActivity activity;
     private OutputStream stream;
     private Uri pending;
+    private String pendingMime;
     private boolean closed;
+    private TimelineMuxJob timeline;
 
     DownloadBridge(EditorActivity activity) {
         this.activity = activity;
@@ -26,6 +28,52 @@ public final class DownloadBridge {
     @JavascriptInterface
     public void message(String message) {
         activity.runOnUiThread(() -> activity.message(message));
+    }
+
+    @JavascriptInterface
+    public boolean hasSharedVideo() { return activity.hasSharedVideo(); }
+
+    @JavascriptInterface
+    public boolean receiveSharedInChooser() { return activity.receiveSharedInChooser(); }
+
+    @JavascriptInterface
+    public synchronized boolean beginTimelineExport(String name, int width, int height) {
+        if (closed || width < 2 || height < 2 || width > 3840 || height > 3840
+                || name == null || name.length() > 145) return false;
+        if (timeline != null && !timeline.status().equals("saved") && !timeline.status().startsWith("error:")) return false;
+        String clean = name.replace('/', '-').replace((char) 92, '-').replaceAll("\\p{Cntrl}", "-");
+        TimelineMuxJob job = new TimelineMuxJob(activity.getCacheDir(), clean + ".mp4", width, height);
+        if (!TimelineMuxJob.reserve(job)) return false;
+        timeline = job;
+        activity.runOnUiThread(() -> activity.startTimelineExport(job));
+        return true;
+    }
+
+    @JavascriptInterface
+    public synchronized boolean timelineSample(String encoded, boolean last, long timestamp, boolean key) {
+        if (timeline == null || encoded == null || encoded.length() > 262144) return false;
+        try { return timeline.write(Base64.decode(encoded, Base64.NO_WRAP), last, timestamp, key); }
+        catch (IllegalArgumentException error) { return false; }
+    }
+
+    @JavascriptInterface
+    public synchronized void timelineProgress(int percent) { if (timeline != null) timeline.progress(percent); }
+
+    @JavascriptInterface
+    public synchronized boolean finishTimelineExport() { return timeline != null && timeline.complete(); }
+
+    @JavascriptInterface
+    public synchronized String timelineExportStatus() { return timeline == null ? "error:Sin exportación." : timeline.status(); }
+
+    @JavascriptInterface
+    public synchronized void cancelTimelineExport() {
+        if (timeline != null) timeline.fail("Exportación cancelada.");
+    }
+
+    @JavascriptInterface
+    public synchronized void shareTimelineExport() {
+        Uri result = timeline == null ? null : timeline.result();
+        if (result != null) activity.runOnUiThread(() -> activity.shareExport(result, "video/mp4"));
     }
 
     @JavascriptInterface
@@ -43,6 +91,7 @@ public final class DownloadBridge {
         };
         if (mime == null) return false;
         try {
+            pendingMime = mime;
             pending = Downloads.create(activity.getContentResolver(), name, mime);
             stream = activity.getContentResolver().openOutputStream(pending);
             if (stream == null) throw new IOException();
@@ -71,8 +120,12 @@ public final class DownloadBridge {
         try {
             stream.close();
             stream = null;
-            Downloads.publish(activity.getContentResolver(), pending);
+            Uri result = pending;
+            String mime = pendingMime;
+            Downloads.publish(activity.getContentResolver(), result);
             pending = null;
+            pendingMime = null;
+            if (!"application/json".equals(mime)) activity.runOnUiThread(() -> activity.offerExportShare(result, mime));
             return true;
         } catch (IOException | RuntimeException error) {
             cancelDownload();
@@ -89,11 +142,13 @@ public final class DownloadBridge {
             stream = null;
             Downloads.discard(activity.getContentResolver(), pending);
             pending = null;
+            pendingMime = null;
         }
     }
 
     synchronized void close() {
         closed = true;
         cancelDownload();
+        if (timeline != null) timeline.rendererClosed();
     }
 }

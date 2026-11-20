@@ -2,7 +2,7 @@
 <html lang="es"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: data:; style-src 'self' file:; media-src blob:; img-src data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self' file: data:; style-src 'self' file:; media-src blob:; img-src data: blob:">
 <title>Editor de vídeo local</title>
 <link rel="stylesheet" href="css/estilos.css">
 <script defer src="js/edicion/editor.js"></script>
@@ -23,6 +23,7 @@
 <script defer src="js/edicion/reproduccion.js"></script>
 <script defer src="js/edicion/ajustes-de-montaje.js"></script>
 <script defer src="js/edicion/linea-de-tiempo.js"></script>
+<script defer src="js/edicion/gestos-de-linea-de-tiempo.js"></script>
 <script defer src="js/edicion/herramientas.js"></script>
 <script defer src="js/edicion/velocidad.js"></script>
 <script defer src="js/edicion/recorte-por-duracion.js"></script>
@@ -78,7 +79,7 @@
   <div class="project"><label for="projectName">Proyecto</label><input id="projectName" value="Proyecto sin título" maxlength="120"><span class="offline">● Funciona sin conexión</span><small id="recoveryStatus" role="status"></small><button id="restoreRecovery" type="button" hidden>Recuperar montaje</button></div>
   <div class="work">
     <section class="panel" aria-labelledby="libraryTitle">
-      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
+      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
       <div id="library" aria-label="Archivos del proyecto"></div>
     </section>
     <section class="panel" aria-labelledby="previewTitle">
@@ -257,6 +258,7 @@
     <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>
   </section>
   <p id="status" class="hint" role="status"></p>
+  <input id="mediaRelinkInput" type="file" accept="audio/*,image/*,video/*" multiple hidden>
   <input id="mediaFolderInput" type="file" webkitdirectory multiple hidden>
   <input id="mediaInput" type="file" accept="image/*,video/*,audio/*,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.svg,.ico,.heic,.heif,.tif,.tiff,.jxl,.mkv,.mov,.m4v,.avi,.mp3,.wav,.m4a,.flac,.ogg,.aac" multiple hidden> <input id="projectInput" type="file" accept=".json,application/json" hidden>
 </main>
@@ -391,7 +393,7 @@
 </dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle">
   <h2 id="exportTitle">Exportar montaje</h2>
-  <p class="hint">El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.</p>
+  <p id="exportVisibilityHint" class="hint">El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.</p>
   <label class="exportFormat">Formato <select id="exportFormat"></select></label>
   <p id="exportDimensions" class="hint" aria-live="polite"></p>
   <canvas id="exportCanvas" aria-label="Vista del renderizado" hidden></canvas>
@@ -402,6 +404,7 @@
     <button id="editExportFrame">Cambiar encuadre</button>
     <button id="startExport" class="primary">Exportar</button>
     <a id="downloadExport" hidden>Descargar</a>
+    <button type="button" id="shareNativeExport" hidden>Compartir MP4</button>
   </div>
 </dialog>
 </body>

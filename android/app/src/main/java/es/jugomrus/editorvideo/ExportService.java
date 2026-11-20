@@ -46,9 +46,13 @@ public final class ExportService extends Service {
             else stopSelf();
             return START_NOT_STICKY;
         }
-        if (worker != null) return START_NOT_STICKY;
+        TimelineMuxJob job = TimelineMuxJob.claim(intent == null ? null : intent.getStringExtra("timelineJob"));
+        if (worker != null) {
+            if (job != null) job.fail("Ya hay una exportación en curso.");
+            return START_NOT_STICKY;
+        }
         Uri source = intent == null ? null : intent.getData();
-        if (source == null) {
+        if (source == null && job == null) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -57,18 +61,20 @@ public final class ExportService extends Service {
                 : ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
             startForeground(RUNNING, progressNotification(-1), type);
         } catch (IllegalStateException | SecurityException error) {
+            if (job != null) job.fail("Android no permitió iniciar la exportación.");
             notices.notify(RESULT, notification("Exportación interrumpida",
                 "Android no permitió iniciar el servicio. Abre el editor y vuelve a intentarlo.").build());
             stopSelf();
             return START_NOT_STICKY;
         }
         notices.cancel(RESULT);
-        worker = new Thread(() -> export(source), "Editor exportación MP4");
+        int selectedAudio = intent == null ? -1 : intent.getIntExtra("selectedAudio", -1);
+        worker = new Thread(() -> export(source, selectedAudio, job), "Editor exportación MP4");
         worker.start();
         return START_NOT_STICKY;
     }
 
-    private void export(Uri source) {
+    private void export(Uri source, int selectedAudio, TimelineMuxJob job) {
         PowerManager power = getSystemService(PowerManager.class);
         PowerManager.WakeLock wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":export");
         File output = null;
@@ -77,16 +83,21 @@ public final class ExportService extends Service {
         String error = null;
         try {
             wakeLock.acquire(6L * 60 * 60 * 1000);
-            File folder = new File(getCacheDir(), "exports");
-            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se pudo preparar el espacio de trabajo.");
-            File[] leftovers = folder.listFiles();
-            if (leftovers != null) for (File file : leftovers) file.delete();
-            output = File.createTempFile("export-", ".mp4", folder);
-            Mp4Export.run(this, source, output, this::reportProgress);
+            if (job != null) {
+                job.onProgress(this::reportProgress);
+                output = job.awaitFile();
+            } else {
+                File folder = new File(getCacheDir(), "exports");
+                if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No se pudo preparar el espacio de trabajo.");
+                File[] leftovers = folder.listFiles();
+                if (leftovers != null) for (File file : leftovers) file.delete();
+                output = File.createTempFile("export-", ".mp4", folder);
+                Mp4Export.run(this, source, output, selectedAudio, this::reportProgress);
+            }
             Mp4Export.checkCancelled();
             reportProgress(95);
             String date = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
-            pending = Downloads.create(getContentResolver(), "Prueba-" + date + ".mp4", "video/mp4");
+            pending = Downloads.create(getContentResolver(), job == null ? "Prueba-" + date + ".mp4" : job.name, "video/mp4");
             try (var input = new FileInputStream(output);
                  var destination = getContentResolver().openOutputStream(pending)) {
                 if (destination == null) throw new IOException("No se pudo abrir Descargas.");
@@ -94,16 +105,19 @@ public final class ExportService extends Service {
                 int count;
                 while ((count = input.read(bytes)) != -1) {
                     Mp4Export.checkCancelled();
+                    if (job != null && job.status().startsWith("error:")) throw new IOException(job.status().substring(6));
                     destination.write(bytes, 0, count);
                 }
             }
             Mp4Export.checkCancelled();
-            Downloads.publish(getContentResolver(), pending);
+            if (job != null) job.publish(getContentResolver(), pending);
+            else Downloads.publish(getContentResolver(), pending);
             result = pending;
             pending = null;
-        } catch (IOException | RuntimeException exception) {
-            error = Thread.currentThread().isInterrupted() ? "Exportación cancelada."
+        } catch (IOException | InterruptedException | RuntimeException exception) {
+            error = exception instanceof InterruptedException || Thread.currentThread().isInterrupted() ? "Exportación cancelada."
                 : exception.getMessage() == null ? "Android no pudo procesar el archivo." : exception.getMessage();
+            if (job != null) job.fail(error);
         } finally {
             Downloads.discard(getContentResolver(), pending);
             if (output != null) output.delete();
@@ -127,7 +141,7 @@ public final class ExportService extends Service {
         Intent action = new Intent(this, ExportService.class).setAction(CANCEL);
         PendingIntent cancel = PendingIntent.getService(this, 2, action, PendingIntent.FLAG_IMMUTABLE);
         String detail = progress < 0 ? "Preparando MP4…" : "Procesando MP4 · " + progress + " %";
-        return notification("Prueba de exportación", detail)
+        return notification("Exportación de vídeo", detail)
             .setOngoing(true).setProgress(100, Math.max(progress, 0), progress < 0)
             .addAction(new Notification.Action.Builder(null, "Cancelar", cancel).build()).build();
     }
@@ -148,8 +162,12 @@ public final class ExportService extends Service {
             Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(saved, "video/mp4")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             PendingIntent open = PendingIntent.getActivity(this, 3, view, PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent share = PendingIntent.getActivity(this, 4, Downloads.share(saved, "video/mp4"),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             notices.notify(RESULT, notification("Exportación completada", "MP4 guardado en Descargas / Editor de vídeo.")
-                .setContentIntent(open).setAutoCancel(true).build());
+                .setContentIntent(open)
+                .addAction(new Notification.Action.Builder(null, "Compartir", share).build())
+                .setAutoCancel(true).build());
         } else {
             notices.notify(RESULT, notification("Exportación interrumpida",
                 error == null ? "No se pudo procesar el vídeo." : error).setAutoCancel(true).build());

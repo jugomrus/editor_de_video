@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application' version '8.9.2'
 }
 
+def releaseKey = ['ANDROID_RELEASE_KEYSTORE', 'ANDROID_RELEASE_STORE_PASSWORD',
+    'ANDROID_RELEASE_KEY_ALIAS', 'ANDROID_RELEASE_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
+def releaseKeyCount = releaseKey.values().count { it }
+if (releaseKeyCount != 0 && releaseKeyCount != releaseKey.size()) {
+    throw new GradleException('Completa las cuatro variables ANDROID_RELEASE_* para firmar la versión.')
+}
+
 android {
     namespace 'es.jugomrus.editorvideo'
     compileSdk 35
@@ -10,8 +17,27 @@ android {
         applicationId 'es.jugomrus.editorvideo'
         minSdk 29
         targetSdk 35
-        versionCode 2
-        versionName '0.1.1'
+        versionCode 3
+        versionName '0.2.0'
+    }
+
+    signingConfigs {
+        if (releaseKeyCount) {
+            release {
+                storeFile rootProject.file(releaseKey.ANDROID_RELEASE_KEYSTORE)
+                storePassword releaseKey.ANDROID_RELEASE_STORE_PASSWORD
+                keyAlias releaseKey.ANDROID_RELEASE_KEY_ALIAS
+                keyPassword releaseKey.ANDROID_RELEASE_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseKeyCount) signingConfig signingConfigs.release
+        }
     }
 
     compileOptions {

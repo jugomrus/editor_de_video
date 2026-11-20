@@ -7,6 +7,16 @@ androidExportButton.textContent = 'Prueba en segundo plano';
 androidExportButton.addEventListener('click', () => nativeEditor.pickVideo());
 document.querySelector('header .actions').append(androidExportButton);
 
+const androidSharedImport = makeButton('Importar vídeo compartido', () => {
+  if (busy) { nativeEditor.message('Espera a que termine la importación anterior.'); return; }
+  if (!nativeEditor.receiveSharedInChooser()) return;
+  androidSharedImport.hidden = true;
+  $('mediaInput').click();
+});
+document.querySelector('header .actions').append(androidSharedImport);
+window.offerSharedAndroidVideo = () => { androidSharedImport.hidden = !nativeEditor.hasSharedVideo?.(); };
+window.offerSharedAndroidVideo();
+
 let androidSaving = false;
 document.addEventListener('click', async event => {
   const link = event.target.closest('a[download]');
@@ -36,7 +46,7 @@ document.addEventListener('click', async event => {
     }
     if (!nativeEditor.finishDownload()) throw new Error();
     opened = false;
-    nativeEditor.message('Archivo guardado en Descargas.');
+    if (link.download.endsWith('.json')) nativeEditor.message('Archivo guardado en Descargas.');
   } catch {
     if (opened) nativeEditor.cancelDownload();
     nativeEditor.message('No se pudo guardar el archivo en Descargas.');
