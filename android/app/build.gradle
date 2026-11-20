@@ -17,8 +17,8 @@ android {
         applicationId 'es.jugomrus.editorvideo'
         minSdk 29
         targetSdk 35
-        versionCode 3
-        versionName '0.2.0'
+        versionCode 4
+        versionName '0.2.1'
     }
 
     signingConfigs {
@@ -47,9 +47,10 @@ android {
 }
 
 def editor = rootProject.projectDir.parentFile
+def entryPage = new File(editor, 'Editor de video.html').isFile() ? 'Editor de video.html' : 'Editor_de_video_local.html'
 def packageEditor = tasks.register('packageEditor', Sync) {
     from(editor) {
-        include 'Editor de video.html', 'Editor_de_video_local.html', 'css/**', 'js/**', 'fuentes/**'
+        include entryPage, 'css/**', 'js/**', 'fuentes/**'
         rename { name -> name.endsWith('.html') ? 'editor.html' : name }
     }
     into layout.buildDirectory.dir('generated/editorAssets')

@@ -1,6 +1,7 @@
 package es.jugomrus.editorvideo;
 
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.net.Uri;
@@ -22,11 +23,14 @@ final class TimelineMuxJob {
     private final File cache;
     private final int width;
     private final int height;
+    private final boolean audio;
     private final CountDownLatch ready = new CountDownLatch(1);
     private final ByteArrayOutputStream sample = new ByteArrayOutputStream();
     private File output;
     private MediaMuxer muxer;
     private int track;
+    private int audioTrack = -1;
+    private long lastAudioTime = -1;
     private volatile String status = "Preparando la exportación";
     private volatile boolean failed;
     private volatile long lastSampleAt = SystemClock.elapsedRealtime();
@@ -34,11 +38,12 @@ final class TimelineMuxJob {
     private volatile IntConsumer progressListener;
     private int lastProgress = -1;
 
-    TimelineMuxJob(File cache, String name, int width, int height) {
+    TimelineMuxJob(File cache, String name, int width, int height, boolean audio) {
         this.cache = cache;
         this.name = name;
         this.width = width;
         this.height = height;
+        this.audio = audio;
     }
 
     static synchronized boolean reserve(TimelineMuxJob job) {
@@ -54,7 +59,7 @@ final class TimelineMuxJob {
         return job;
     }
 
-    synchronized boolean write(byte[] bytes, boolean last, long time, boolean key) {
+    synchronized boolean write(byte[] bytes, boolean last, long time, boolean key, boolean audioSample) {
         if (failed || ready.getCount() == 0 || time < 0 || sample.size() + bytes.length > 64 * 1024 * 1024) return false;
         try {
             lastSampleAt = SystemClock.elapsedRealtime();
@@ -63,10 +68,12 @@ final class TimelineMuxJob {
             byte[] frame = sample.toByteArray();
             sample.reset();
             if (frame.length == 0) throw new IOException("El codificador devolvió un fotograma vacío.");
+            if (audioSample && (audioTrack < 0 || time <= lastAudioTime)) throw new IOException("Las muestras AAC no están ordenadas o no se pudo crear su pista.");
             if (muxer == null) start(frame, key);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             info.set(0, frame.length, time, key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
-            muxer.writeSampleData(track, ByteBuffer.wrap(frame), info);
+            muxer.writeSampleData(audioSample ? audioTrack : track, ByteBuffer.wrap(frame), info);
+            if (audioSample) lastAudioTime = time;
             status = "Renderizando";
             return true;
         } catch (IOException | RuntimeException error) {
@@ -86,6 +93,13 @@ final class TimelineMuxJob {
         format.setByteBuffer("csd-0", sps);
         format.setByteBuffer("csd-1", pps);
         track = muxer.addTrack(format);
+        if (audio) {
+            MediaFormat sound = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48000, 2);
+            sound.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+            // AudioSpecificConfig: AAC-LC, 48 kHz, estéreo.
+            sound.setByteBuffer("csd-0", ByteBuffer.wrap(new byte[]{0x11, (byte) 0x90}));
+            audioTrack = muxer.addTrack(sound);
+        }
         muxer.start();
     }
 
@@ -116,6 +130,7 @@ final class TimelineMuxJob {
 
     synchronized boolean complete() {
         if (failed || muxer == null || ready.getCount() == 0 || sample.size() != 0) return false;
+        if (audio && lastAudioTime < 0) return false;
         try {
             muxer.stop();
             closeMuxer();

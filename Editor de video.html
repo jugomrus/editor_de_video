@@ -34,6 +34,7 @@
 <script defer src="js/proyecto/carpeta-de-medios.js"></script>
 <script defer src="js/proyecto/proyecto.js"></script>
 <script defer src="js/exportacion/mp4.js"></script>
+<script defer src="js/edicion/audio-mp4-grande.js"></script>
 <script defer src="js/exportacion/webm.js"></script>
 <script defer src="js/exportacion/codificador-mp3/lame.min.js"></script>
 <script defer src="js/exportacion/audio-mp3.js"></script>
@@ -393,6 +394,7 @@
 </dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle">
   <h2 id="exportTitle">Exportar montaje</h2>
+  <label id="androidScreenOption" hidden><input type="checkbox" id="androidKeepScreenOn"> Mantener la pantalla encendida</label>
   <p id="exportVisibilityHint" class="hint">El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.</p>
   <label class="exportFormat">Formato <select id="exportFormat"></select></label>
   <p id="exportDimensions" class="hint" aria-live="polite"></p>

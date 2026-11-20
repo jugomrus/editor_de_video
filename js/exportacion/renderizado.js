@@ -19,7 +19,7 @@ function exportFormats() {
     { label: 'WebM', extension: 'webm', candidates: ['video/webm;codecs=vp8,opus', 'video/webm'] },
   ].map(format => ({ ...format, type: format.candidates.find(type => MediaRecorder.isTypeSupported(type)) }))
     .filter(format => format.type) : [];
-  if (window.androidRenderExport) formats.push({ label: 'MP4 experimental · sin audio', extension: 'android-mp4' });
+  if (window.androidRenderExport) formats.push({ label: 'MP4 experimental', extension: 'android-mp4' });
   if (canExportMp3()) formats.push({ label: 'MP3 · Solo audio', extension: 'mp3' });
   return formats;
 }
@@ -329,7 +329,7 @@ function updateExportSummary() {
   exportStatus.textContent = 'Duración del montaje · ' + clockText(duration()) + '.';
   const audioOnly = $('exportFormat').value === 'mp3';
   $('exportVisibilityHint').textContent = $('exportFormat').value === 'android-mp4'
-    ? 'Modo experimental para montajes sin audio activo. Android puede suspender el renderizador al bloquear la pantalla.'
+    ? 'Modo experimental. Android puede suspender el renderizador al bloquear la pantalla.'
     : 'El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.';
   $('editExportFrame').hidden = audioOnly;
   if (audioOnly) {
@@ -390,6 +390,7 @@ async function startExport() {
   };
   document.addEventListener('visibilitychange', onVisibility);
   try {
+    window.setAndroidExportScreenOn?.(true);
     const onProgress = time => {
       if (!audioOnly) showExportDimensions(exportCanvas);
       exportProgress.value = time / plan.length;
@@ -437,6 +438,7 @@ async function startExport() {
     exportProgress.hidden = true;
     exportStatus.textContent = error.name === 'AbortError' ? 'Renderizado cancelado.' : 'No se completó el renderizado. ' + error.message;
   } finally {
+    window.setAndroidExportScreenOn?.(false);
     document.removeEventListener('visibilitychange', onVisibility);
     exportController = null;
     setExportOptionsDisabled(false);

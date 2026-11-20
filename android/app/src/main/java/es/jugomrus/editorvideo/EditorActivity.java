@@ -11,6 +11,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -43,6 +45,7 @@ public final class EditorActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -63,6 +66,21 @@ public final class EditorActivity extends Activity {
         bridge = new DownloadBridge(this);
         web.addJavascriptInterface(bridge, "EditorAndroid");
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (web != view) return true;
+                fileCallback = null;
+                bridge.close();
+                keepExportScreenOn(false);
+                setContentView(new View(EditorActivity.this));
+                view.destroy();
+                web = null;
+                Toast.makeText(EditorActivity.this, "El editor se ha reiniciado. Puedes recuperar el último proyecto.",
+                    Toast.LENGTH_LONG).show();
+                recreate();
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !PAGE.equals(request.getUrl().toString());
@@ -110,7 +128,7 @@ public final class EditorActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         receiveVideo(intent);
-        web.evaluateJavascript("window.offerSharedAndroidVideo?.()", null);
+        if (web != null) web.evaluateJavascript("window.offerSharedAndroidVideo?.()", null);
     }
 
     private void receiveVideo(Intent intent) {
@@ -141,6 +159,14 @@ public final class EditorActivity extends Activity {
     boolean receiveSharedInChooser() {
         useSharedVideo = hasSharedVideo();
         return useSharedVideo;
+    }
+
+    void keepExportScreenOn(boolean enabled) {
+        if (enabled && !isFinishing() && !isDestroyed()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
     }
 
     void startTimelineExport(TimelineMuxJob job) {
@@ -190,6 +216,7 @@ public final class EditorActivity extends Activity {
                                 + "<script defer src=\"android-editor.js\"></script>"
                                 + "<script defer src=\"android-timeline.js\"></script>"
                                 + "<script defer src=\"android-gestures.js\"></script>"
+                                + "<script defer src=\"android-export-audio.js\"></script>"
                                 + "<script defer src=\"android-webcodecs.js\"></script></head>");
                         return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(
                             html.getBytes(StandardCharsets.UTF_8)));
@@ -306,8 +333,11 @@ public final class EditorActivity extends Activity {
     protected void onDestroy() {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         bridge.close();
-        web.removeJavascriptInterface("EditorAndroid");
-        web.destroy();
+        keepExportScreenOn(false);
+        if (web != null) {
+            web.removeJavascriptInterface("EditorAndroid");
+            web.destroy();
+        }
         super.onDestroy();
     }
 }

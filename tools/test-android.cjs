@@ -12,7 +12,7 @@ const androidAssets = path.join(source, 'android/app/src/main/assets');
 const html = fs.readFileSync(path.join(source, 'Editor de video.html'), 'utf8')
   .replace('media-src blob:', 'connect-src blob:; media-src blob:')
   .replace('</head>', '<link rel="stylesheet" href="android-timeline.css">' +
-    ['android-editor', 'android-timeline', 'android-gestures', 'android-webcodecs']
+    ['android-editor', 'android-timeline', 'android-gestures', 'android-export-audio', 'android-webcodecs']
       .map(script => '<script defer src="' + script + '.js"></script>').join('') + '</head>');
 const origin = 'https://editor.local';
 
@@ -31,11 +31,12 @@ function mockAndroidBridge() {
     message(text) { mock.message = text; },
     hasSharedVideo() { return Boolean(mock.shared); },
     receiveSharedInChooser() { mock.received = true; return true; },
-    beginTimelineExport(name, width, height) {
-      Object.assign(mock, { name, width, height, samples: [], status: 'Renderizando' });
+    keepExportScreenOn(keep) { (mock.screenStates ??= []).push(keep); },
+    beginTimelineExport(name, width, height, audio) {
+      Object.assign(mock, { name, width, height, audio, samples: [], status: 'Renderizando' });
       return true;
     },
-    timelineSample(bytes, last, timestamp, key) { mock.samples.push({ bytes, last, timestamp, key }); return true; },
+    timelineSample(bytes, last, timestamp, key, audio) { mock.samples.push({ bytes, last, timestamp, key, audio }); return true; },
     timelineProgress() {},
     timelineExportStatus() { return mock.status; },
     finishTimelineExport() { mock.status = 'saved'; return true; },
@@ -84,6 +85,8 @@ async function testGesturesAndFades(page) {
   await page.waitForFunction(() => $('scroller').scrollLeft > 20);
   assert.equal(await page.evaluate(() => state.clips[0].start), 0);
 
+  await send('touchStart', cx - 55);
+  await page.waitForTimeout(140);
   await send('touchStart', cx - 55, cx + 5);
   await send('touchMove', cx - 94, cx + 38);
   await send('touchEnd');
@@ -114,26 +117,54 @@ async function testGesturesAndFades(page) {
   await page.locator('#closeTools').tap();
 }
 
+function sampleWav(value) {
+  const length = 8000;
+  const wave = Buffer.alloc(44 + 2 * length);
+  wave.write('RIFF', 0);
+  wave.writeUInt32LE(wave.length - 8, 4);
+  wave.write('WAVEfmt ', 8);
+  wave.writeUInt32LE(16, 16);
+  wave.writeUInt16LE(1, 20);
+  wave.writeUInt16LE(1, 22);
+  wave.writeUInt32LE(8000, 24);
+  wave.writeUInt32LE(16000, 28);
+  wave.writeUInt16LE(2, 32);
+  wave.writeUInt16LE(16, 34);
+  wave.write('data', 36);
+  wave.writeUInt32LE(length * 2, 40);
+  for (let i = 0; i < length; i++) wave.writeInt16LE(value, 44 + i * 2);
+  return wave;
+}
+
 async function testRecoveryAndRelinking(page) {
   const name = 'Montaje recuperable';
   await page.locator('#projectName').fill(name);
-  await page.evaluate(() => writeRecovery());
+  await page.evaluate(async size => {
+    state.assets[0].size = size;
+    await recoveryQueue;
+    clearTimeout(recoveryTimer);
+    pendingRecovery = undefined;
+    localStorage.setItem(recoveryKey, JSON.stringify({ project: projectContents() }));
+    await recoveryStore('readwrite', store => store.delete(recoveryKey));
+  }, sampleWav(1).length);
   await page.reload();
   await page.getByRole('button', { name: 'Recuperar «' + name + '»' }).tap();
   assert.equal(await page.locator('#projectName').inputValue(), name);
+  assert.equal(await page.evaluate(() => localStorage.getItem(recoveryKey)), null);
   assert.equal(await page.evaluate(() => state.clips.length), 2);
   await page.waitForFunction(() => !busy);
   const files = Array.from({ length: 2 }, (_, index) => ({
     name: 'Audio.wav',
     mimeType: 'audio/wav',
-    buffer: Buffer.from(String(index).repeat(5)),
+    buffer: sampleWav(100 + index),
   }));
   await page.locator('#mediaRelinkInput').setInputFiles(files);
   await page.getByRole('dialog', { name: 'Elegir archivo para vincular' }).waitFor();
   await page.getByRole('combobox', { name: 'Archivos coincidentes' }).selectOption('1');
   await page.getByRole('button', { name: 'Vincular', exact: true }).tap();
   await page.waitForFunction(() => Boolean(state.assets[0]?.file));
-  assert.equal(await page.evaluate(() => state.assets[0].file.text()), '11111');
+  assert.equal(await page.evaluate(async () => new DataView(await state.assets[0].file.arrayBuffer()).getInt16(44, true)), 101);
+  assert.equal(await page.evaluate(() => state.assets[0].hasAudio), true);
 }
 
 async function testExport(page, resolution, width, height, work) {
@@ -155,6 +186,7 @@ async function testExport(page, resolution, width, height, work) {
   await page.locator('#exportResolution').evaluate((select, value) => { select.value = value; }, resolution);
   await page.locator('#exportVideo').tap();
   await page.locator('#exportFormat').selectOption('android-mp4');
+  await page.locator('#androidKeepScreenOn').check();
   await page.locator('#startExport').tap();
   await page.waitForFunction(() => mockExport.status === 'saved' || $('exportStatus').textContent.includes('No se completó'));
   const state = await page.evaluate(() => ({ saved: mockExport, message: $('exportStatus').textContent }));
@@ -163,6 +195,7 @@ async function testExport(page, resolution, width, height, work) {
   assert.equal(state.saved.height, height);
   assert.equal(state.saved.samples.filter(sample => sample.last).length, 3);
   assert.equal(state.saved.samples[0].key, true);
+  assert.deepEqual(state.saved.screenStates.slice(-2), [true, false]);
   const stream = path.join(work, 'video-' + resolution + '.h264');
   const mp4 = path.join(work, 'video-' + resolution + '.mp4');
   fs.writeFileSync(stream, Buffer.concat(state.saved.samples.map(sample => Buffer.from(sample.bytes, 'base64'))));
@@ -172,6 +205,115 @@ async function testExport(page, resolution, width, height, work) {
   await page.getByRole('button', { name: 'Compartir MP4' }).tap();
   assert.equal(await page.evaluate(() => mockExport.sharedResult), true);
   await page.locator('#closeExport').tap();
+}
+
+async function testLargeMp4(page, work) {
+  const original = path.join(work, 'mp4-grande.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=160x90:r=10:d=1',
+    '-f', 'lavfi', '-i', 'sine=f=400:r=48000:d=1', '-c:v', 'mpeg4', '-c:a', 'aac', original]);
+  const size = fs.statSync(original).size;
+  const additional = 257 * 1024 * 1024;
+  const padding = Buffer.alloc(8);
+  padding.writeUInt32BE(additional);
+  padding.write('free', 4, 'ascii');
+  fs.appendFileSync(original, padding);
+  fs.truncateSync(original, size + additional);
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.id = 'largeInputTest';
+    input.hidden = true;
+    document.body.append(input);
+  });
+  await page.locator('#largeInputTest').setInputFiles(original);
+  const extracted = await page.evaluate(async () => {
+    const file = $('largeInputTest').files[0];
+    file.arrayBuffer = () => { throw new Error('Intento de leer completo el MP4 grande'); };
+    const audio = await extractLargeMp4Audio(file, 1024 * 1024);
+    const asset = { file, name: file.name, duration: 1 };
+    const waveform = await readWaveform(asset);
+    const analysis = await analyzeClipAudio({ normalizePeak: true }, asset, { offset: 0, start: 0, end: 1 },
+      new AbortController().signal);
+    return {
+      size: file.size,
+      bytes: [...new Uint8Array(await audio.arrayBuffer())],
+      peak: Math.max(...waveform.peaks),
+      normalization: analysis.normalization,
+    };
+  });
+  assert.ok(extracted.size > 256 * 1024 * 1024);
+  assert.ok(extracted.bytes.length < 100000);
+  assert.ok(extracted.peak > 0.05);
+  assert.ok(extracted.normalization > 1);
+  const audioFile = path.join(work, 'pista-extraida.m4a');
+  fs.writeFileSync(audioFile, Buffer.from(extracted.bytes));
+  const output = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,sample_rate', '-of', 'json', audioFile]));
+  assert.deepEqual(output.streams, [{ codec_name: 'aac', sample_rate: '48000' }]);
+}
+
+async function testNativeAudioPaths(page) {
+  await page.evaluate(async bytes => {
+    const wave = new File([Uint8Array.from(bytes)], 'Mezcla.wav', { type: 'audio/wav' });
+    await importFiles([wave]);
+    const asset = state.assets.find(item => item.name === 'Mezcla.wav');
+    const track = appendTrack('audio');
+    state.clips.push({ id: 'with-sound', asset: asset.id, track, start: 0, offset: 0, length: 0.1, gainDb: -6 });
+    render();
+    window.originalAudioEncoder = window.AudioEncoder;
+    window.AudioEncoder = class {
+      static async isConfigSupported() { return { supported: false }; }
+    };
+  }, [...sampleWav(10000)]);
+  await page.locator('#exportVideo').tap();
+  await page.locator('#exportFormat').selectOption('android-mp4');
+  const dismissed = page.waitForEvent('dialog').then(dialog => {
+    assert.match(dialog.message(), /¿Exportar sin sonido\?/);
+    return dialog.dismiss();
+  });
+  await page.locator('#startExport').tap();
+  await dismissed;
+  await page.waitForFunction(() => $('exportStatus').textContent === 'Renderizado cancelado.');
+
+  const accepted = page.waitForEvent('dialog').then(dialog => dialog.accept());
+  await page.locator('#startExport').tap();
+  await accepted;
+  await page.waitForFunction(() => $('exportStatus').textContent.startsWith('MP4 guardado'));
+  assert.equal(await page.evaluate(() => mockExport.audio), false);
+  await page.locator('#closeExport').tap();
+
+  await page.evaluate(() => {
+    window.AudioEncoder = class {
+      static async isConfigSupported() { return { supported: true }; }
+      constructor(callbacks) { this.callbacks = callbacks; this.state = 'configured'; this.encodeQueueSize = 0; }
+      configure(config) { mockExport.aacConfig = config; }
+      encode(data) {
+        const pcm = new Float32Array(data.numberOfFrames);
+        data.copyTo(pcm, { planeIndex: 0 });
+        mockExport.firstAudio ??= pcm[10];
+        this.callbacks.output({ byteLength: 2, timestamp: data.timestamp, type: 'key',
+          copyTo(target) { target.set([0xa0, 0x12]); } });
+      }
+      async flush() {}
+      close() { this.state = 'closed'; }
+    };
+  });
+  await page.locator('#exportVideo').tap();
+  await page.locator('#exportFormat').selectOption('android-mp4');
+  await page.locator('#startExport').tap();
+  await page.waitForFunction(() => $('exportStatus').textContent.startsWith('MP4 guardado') ||
+    $('exportStatus').textContent.startsWith('No se completó'));
+  const actual = await page.evaluate(() => ({
+    audio: mockExport.audio, status: $('exportStatus').textContent,
+    config: mockExport.aacConfig, sample: mockExport.firstAudio,
+    timestamps: mockExport.samples.filter(sample => sample.audio).map(sample => sample.timestamp),
+  }));
+  assert.equal(actual.audio, true, actual.status);
+  assert.match(actual.status, /^MP4 guardado/);
+  assert.equal(actual.config.codec, 'mp4a.40.2');
+  assert.ok(Math.abs(actual.sample - (10000 / 32768) * 10 ** (-6 / 20)) < 0.025);
+  assert.deepEqual(actual.timestamps, [0, 21333, 42667, 64000, 85333]);
+  await page.locator('#closeExport').tap();
+  await page.evaluate(() => { window.AudioEncoder = window.originalAudioEncoder; });
 }
 
 async function main() {
@@ -194,8 +336,10 @@ async function main() {
     await testRecoveryAndRelinking(page);
     await testExport(page, '1080', 1920, 1080, work);
     await testExport(page, '2160', 3840, 2160, work);
+    await testNativeAudioPaths(page);
+    await testLargeMp4(page, work);
     assert.deepEqual(errors, []);
-    console.log('Correcto: carga, gestos, fundidos, recuperación, reenlace, H.264 a 1080p y 4K y acción de compartir.');
+    console.log('Correcto: carga, gestos, fundidos, recuperación, reenlace, H.264 en calidad a 1080p y 4K, mezcla y contrato AAC simulado, pantalla activa, extracción de audio de un MP4 de más de 256 MiB y acción de compartir.');
   } finally {
     if (browser) await browser.close();
     fs.rmSync(work, { recursive: true, force: true });

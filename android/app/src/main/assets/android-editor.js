@@ -1,6 +1,13 @@
 'use strict';
 
 const nativeEditor = window.EditorAndroid;
+const androidScreenOption = $('androidScreenOption');
+androidScreenOption.hidden = !nativeEditor.keepExportScreenOn;
+window.setAndroidExportScreenOn = active => {
+  const option = $('androidKeepScreenOn');
+  option.disabled = active;
+  nativeEditor.keepExportScreenOn?.(active && option.checked);
+};
 const androidExportButton = document.createElement('button');
 androidExportButton.type = 'button';
 androidExportButton.textContent = 'Prueba en segundo plano';

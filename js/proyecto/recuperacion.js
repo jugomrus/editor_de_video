@@ -43,8 +43,8 @@ function writeRecovery(snapshot = JSON.stringify({ project: projectContents() })
     if (write === recoveryWrites) $('recoveryStatus').textContent = text;
   };
   recoveryQueue = recoveryQueue.then(() => recoveryStore('readwrite', store => store.put(snapshot, recoveryKey)))
-    .then(() => report('Autoguardado local'))
-    .catch(() => report('Autoguardado no disponible · usa Guardar proyecto'));
+    .then(() => { report('Autoguardado local'); return true; })
+    .catch(() => { report('Autoguardado no disponible · usa Guardar proyecto'); return false; });
   return recoveryQueue;
 }
 
@@ -62,7 +62,10 @@ async function initRecovery() {
     const previous = stored ?? localStorage.getItem(recoveryKey);
     const entry = JSON.parse(previous);
     if (previousWrites !== recoveryWrites || dirty || typeof entry?.project?.name !== 'string') return;
-    if (!stored) await writeRecovery(previous);
+    const durable = stored ? true : await writeRecovery(previous);
+    if (durable) {
+      try { localStorage.removeItem(recoveryKey); } catch { /* El proyecto ya está guardado. */ }
+    }
     if (dirty || previousWrites + (stored ? 0 : 1) !== recoveryWrites) return;
 
     button.hidden = false;

@@ -75,8 +75,16 @@ async function linkMediaMatches(missing, files, auto) {
     const file = candidates.length === 1 ? candidates[0]
       : await chooseMediaMatch(asset, candidates.map(item => ({ file: item, path: paths.get(item) })));
     if (!file) continue;
-    Object.assign(asset, { file, url: URL.createObjectURL(file) });
-    linked++;
+    const url = URL.createObjectURL(file);
+    try {
+      const metadata = asset.kind === 'image' ? await readStillImage(url) : await readMedia(url);
+      if (metadata.kind !== asset.kind) throw new Error('Tipo de medio incompatible');
+      const { videoWidth, videoHeight, hasAudio } = metadata;
+      Object.assign(asset, { file, url, videoWidth, videoHeight, hasAudio });
+      linked++;
+    } catch {
+      URL.revokeObjectURL(url);
+    }
   }
   return { linked, ambiguous };
 }
@@ -112,7 +120,7 @@ async function reconnectMedia({ auto = false, files } = {}) {
       ? await scanMediaFolder({ handle: folder, path: folder.name }, missing)
       : (files ?? []).map(file => ({ file, path: file.webkitRelativePath }));
     const { linked, ambiguous } = await linkMediaMatches(missing, candidates, auto);
-    if (linked) render();
+    if (linked) { render(); scheduleRecovery(); }
     if (!auto || linked || ambiguous) {
       const summary = missing.length ? 'Archivos vinculados: ' + linked + ' de ' + missing.length + '.'
         : 'El proyecto no tiene medios pendientes.';

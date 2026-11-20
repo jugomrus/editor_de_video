@@ -1,6 +1,6 @@
 # Editor de vídeo para Android
 
-La versión 0.2.0 requiere Android 10 o posterior. Empaqueta el editor HTML, sus scripts y sus fuentes locales. Se puede abrir y trabajar sin conexión.
+La versión 0.2.1 requiere Android 10 o posterior. Empaqueta el editor HTML, sus scripts y sus fuentes locales. Se puede abrir y trabajar sin conexión.
 
 ## Compilación
 
@@ -22,7 +22,11 @@ Al guardar una exportación, puedes compartirla desde el aviso o la notificació
 
 ### MP4 experimental
 
-Si WebCodecs ofrece codificación H.264, **Exportar → MP4 experimental · sin audio** renderiza la línea de tiempo fotograma a fotograma. El servicio nativo escribe el MP4 y guarda el resultado. Este modo requiere que las pistas de audio estén silenciadas. Android puede suspender el WebView al bloquear la pantalla y el comportamiento depende del dispositivo.
+Si WebCodecs ofrece codificación H.264, **Exportar → MP4 experimental** renderiza la línea de tiempo fotograma a fotograma en modo calidad. El servicio nativo escribe el MP4. El modo incluye pistas mono o estéreo, volumen, ganancia y fundidos si el WebView ofrece AAC-LC. Si el audio requiere cambios de velocidad, normalización o reducción de ruido, o excede la memoria disponible para este modo, puedes confirmar el MP4 sin sonido o utilizar la exportación habitual.
+
+**Mantener la pantalla encendida** evita el apagado automático mientras se exporta y el editor está al frente. Android puede suspender el WebView al bloquear la pantalla manualmente o cambiar de aplicación.
+
+En MP4 o MOV clásicos de más de 256 MiB con una sola pista AAC, se leen los bloques de audio y se evita cargar el vídeo completo al generar la forma de onda, aplicar ajustes de audio o preparar el MP4 experimental. La pista de audio decodificada sigue sujeta al límite de memoria. Los MP4 fragmentados y los archivos grandes con varias pistas de audio todavía requieren un archivo original más pequeño para estas operaciones.
 
 ### Prueba con un vídeo original
 

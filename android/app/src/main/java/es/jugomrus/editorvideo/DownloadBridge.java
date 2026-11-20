@@ -37,12 +37,17 @@ public final class DownloadBridge {
     public boolean receiveSharedInChooser() { return activity.receiveSharedInChooser(); }
 
     @JavascriptInterface
-    public synchronized boolean beginTimelineExport(String name, int width, int height) {
+    public void keepExportScreenOn(boolean enabled) {
+        activity.runOnUiThread(() -> activity.keepExportScreenOn(enabled));
+    }
+
+    @JavascriptInterface
+    public synchronized boolean beginTimelineExport(String name, int width, int height, boolean audio) {
         if (closed || width < 2 || height < 2 || width > 3840 || height > 3840
                 || name == null || name.length() > 145) return false;
         if (timeline != null && !timeline.status().equals("saved") && !timeline.status().startsWith("error:")) return false;
         String clean = name.replace('/', '-').replace((char) 92, '-').replaceAll("\\p{Cntrl}", "-");
-        TimelineMuxJob job = new TimelineMuxJob(activity.getCacheDir(), clean + ".mp4", width, height);
+        TimelineMuxJob job = new TimelineMuxJob(activity.getCacheDir(), clean + ".mp4", width, height, audio);
         if (!TimelineMuxJob.reserve(job)) return false;
         timeline = job;
         activity.runOnUiThread(() -> activity.startTimelineExport(job));
@@ -50,9 +55,9 @@ public final class DownloadBridge {
     }
 
     @JavascriptInterface
-    public synchronized boolean timelineSample(String encoded, boolean last, long timestamp, boolean key) {
+    public synchronized boolean timelineSample(String encoded, boolean last, long timestamp, boolean key, boolean audio) {
         if (timeline == null || encoded == null || encoded.length() > 262144) return false;
-        try { return timeline.write(Base64.decode(encoded, Base64.NO_WRAP), last, timestamp, key); }
+        try { return timeline.write(Base64.decode(encoded, Base64.NO_WRAP), last, timestamp, key, audio); }
         catch (IllegalArgumentException error) { return false; }
     }
 
