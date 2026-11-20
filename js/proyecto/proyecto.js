@@ -31,7 +31,9 @@ function saveProject() {
   const link = element('a');
   const url = link.href = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
   link.download = ($('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Proyecto') + '.json';
+  document.body.append(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   savedProject = JSON.stringify(project);
   dirty = false;
