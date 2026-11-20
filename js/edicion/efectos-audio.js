@@ -72,7 +72,7 @@ function drawAudioFadeMarkers(lane, clip, scale) {
         if (marker.hasPointerCapture(id)) marker.releasePointerCapture(id);
       }
       marker.addEventListener('pointerdown', event => {
-        if (event.button !== 0 || drag) return;
+        if (event.button !== 0 || drag || scrollsTimeline(event, scroller)) return;
         cancelClipDrag();
         ignoreClick = false;
         drag = { id: event.pointerId, x: event.clientX + scroller.scrollLeft, seconds: initial };

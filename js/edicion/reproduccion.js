@@ -151,6 +151,7 @@ function syncPreview(force = false) {
   thumb.style.left = state.time * state.zoom + 'px';
   thumb.setAttribute('aria-valuenow', String(state.time));
   thumb.setAttribute('aria-valuetext', previewClockText(state.time));
+  window.updateAndroidTimelineControls?.();
 }
 watchPlayer(picture);
 function playDuration() {

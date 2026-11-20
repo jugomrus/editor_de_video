@@ -107,7 +107,9 @@ public final class EditorActivity extends Activity {
                         while ((count = input.read(bytes)) != -1) buffer.write(bytes, 0, count);
                         String html = new String(buffer.toByteArray(), StandardCharsets.UTF_8)
                             .replace("media-src blob:", "connect-src blob:; media-src blob:")
-                            .replace("</head>", "<script defer src=\"android-editor.js\"></script></head>");
+                            .replace("</head>", "<link rel=\"stylesheet\" href=\"android-timeline.css\">"
+                                + "<script defer src=\"android-editor.js\"></script>"
+                                + "<script defer src=\"android-timeline.js\"></script></head>");
                         return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(
                             html.getBytes(StandardCharsets.UTF_8)));
                     }

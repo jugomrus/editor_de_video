@@ -1,0 +1,46 @@
+#scroller {
+  --label: 96px;
+  min-height: 130px;
+  max-height: min(48vh, 360px);
+}
+
+#scroller .trackLabel { padding-inline: 4px; }
+#scroller .trackLabel select { width: 32px; }
+#scroller .playheadThumb { width: 26px; height: 25px; }
+#scroller.androidTimelinePan :is(.clip, .ruler, .audioFadeMarker) { touch-action: pan-x pan-y; }
+#scroller.androidTimelinePan .clip { cursor: pointer; }
+#scroller.androidTimelinePan :is(.trimHandle, .volumeLine),
+#scroller.androidTimelinePan .playhead::before { pointer-events: none; }
+
+.androidTimelineBar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.androidTimelineBar button,
+.audioEffects button { min-height: 44px; }
+.androidTimelineBar button[aria-pressed=true] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.androidTimelinePosition {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.androidTimelinePosition input {
+  flex: 1 1 148px;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.androidTimelinePosition output {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

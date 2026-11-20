@@ -20,7 +20,7 @@ page="$project/Editor de video.html"
 if [[ ! -f "$page" ]]; then page="$project/Editor_de_video_local.html"; fi
 cp "$page" "$work/assets/editor.html"
 cp -R "$project"/{css,fuentes,js} "$work/assets/"
-cp "$project/android/app/src/main/assets/android-editor.js" "$work/assets/"
+cp -R "$project/android/app/src/main/assets/." "$work/assets/"
 shopt -s globstar
 sources=("$project"/android/app/src/main/java/**/*.java)
 jdk="${JAVA_HOME:+$JAVA_HOME/bin/}"
@@ -29,7 +29,7 @@ jdk="${JAVA_HOME:+$JAVA_HOME/bin/}"
 "$tools/d8" --lib "$platform" --min-api 29 --output "$work/dex" "$work/classes.jar"
 
 manifest="$project/android/app/src/main/AndroidManifest.xml"
-sed '1s/<manifest /<manifest package="es.jugomrus.editorvideo" android:versionCode="1" android:versionName="0.1.0" /' \
+sed '1s/<manifest /<manifest package="es.jugomrus.editorvideo" android:versionCode="2" android:versionName="0.1.1" /' \
     "$manifest" > "$work/AndroidManifest.xml"
 "$tools/aapt2" link -I "$platform" -A "$work/assets" --manifest "$work/AndroidManifest.xml" \
     --min-sdk-version 29 --target-sdk-version 35 --debug-mode -o "$work/unsigned.apk"

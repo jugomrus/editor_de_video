@@ -52,7 +52,8 @@ function renderTimeline() {
   const cutsByTrack = rebuildTransitionCuts();
   checkPreviewAudioAnalysis();
   const scale = state.zoom;
-  const end = Math.max(15, duration() + 3, state.time, (scroller.clientWidth - 148) / scale);
+  const labelWidth = parseFloat(getComputedStyle(scroller).getPropertyValue('--label')) || 148;
+  const end = Math.max(15, duration() + 3, state.time, (scroller.clientWidth - labelWidth) / scale);
   const step = scale < 12 ? 10 : scale < 26 ? 5 : scale < 52 ? 2 : 1;
   const interval = step * Math.max(1, Math.ceil(end / (step * 1500)));
   const width = Math.ceil(end * scale);
@@ -158,6 +159,10 @@ let activeClipDrag;
 
 function cancelClipDrag() { activeClipDrag?.(); }
 
+function scrollsTimeline(event, scroller) {
+  return event.pointerType === 'touch' && scroller.classList.contains('androidTimelinePan');
+}
+
 function bindPlayheadDrag(ruler, thumb, line, limit, scale) {
   const scroller = $('scroller');
   const clampTime = value => Math.max(0, Math.min(value, limit));
@@ -193,9 +198,10 @@ function bindPlayheadDrag(ruler, thumb, line, limit, scale) {
   for (const target of [ruler, line]) {
     target.addEventListener('pointerdown', event => {
       if (event.button !== 0 || drag) return;
+      const onHandle = target === line || event.target === thumb;
+      if (!onHandle && scrollsTimeline(event, scroller)) return;
       event.preventDefault();
       cancelClipDrag();
-      const onHandle = target === line || event.target === thumb;
       const offset = onHandle ? event.clientX - ruler.getBoundingClientRect().left - state.time * scale : 0;
       drag = { target, id: event.pointerId, x: event.clientX, offset };
       activeClipDrag = stop;
@@ -428,7 +434,7 @@ function bindClipDrag(button, clip) {
     ignoreClick = false;
   });
   button.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || drag) return;
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || drag || scrollsTimeline(event, scroller)) return;
     cancelClipDrag();
     ignoreClick = false;
     drag = { id: event.pointerId, originX: event.clientX, originY: event.clientY, scrollLeft: scroller.scrollLeft };
