@@ -45,7 +45,6 @@ public final class EditorActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        setExportRendering(false, false);
         web.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -162,9 +161,6 @@ public final class EditorActivity extends Activity {
     }
 
     void setExportRendering(boolean active, boolean keepScreenOn) {
-        if (web != null && !isFinishing() && !isDestroyed()) {
-            web.setRendererPriorityPolicy(active ? WebView.RENDERER_PRIORITY_IMPORTANT : WebView.RENDERER_PRIORITY_BOUND, !active);
-        }
         keepExportScreenOn(active && keepScreenOn);
     }
 

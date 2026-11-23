@@ -312,6 +312,66 @@ async function testAudioMemoryRegression(page, work) {
   assert.equal(result.rangeStart, 12000);
 }
 
+async function testLongAudioWindows(page, work) {
+  const original = path.join(work, 'origen-330s.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=navy:s=160x90:r=2:d=330', '-f', 'lavfi', '-i',
+    'aevalsrc=if(lt(t\\,160)\\,0.1*sin(2*PI*300*t)\\,0.3*sin(2*PI*600*t)):s=48000:d=330',
+    '-c:v', 'mpeg4', '-c:a', 'aac', original]);
+  await page.locator('#largeInputTest').setInputFiles(original);
+  const result = await page.evaluate(async () => {
+    const file = $('largeInputTest').files[0];
+    file.arrayBuffer = () => { throw new Error('Se intentó leer el original completo.'); };
+    const asset = { id: 'long-source', file, name: file.name, kind: 'video', duration: 330 };
+    const first = { start: 0, offset: 20.125, length: 2 };
+    const second = { start: 3, offset: 300.5, length: 2 };
+    const segments = [first, second].map(clip => ({ clip, asset, start: clip.start, offset: clip.offset, end: clip.start + clip.length }));
+    const signal = new AbortController().signal;
+    const originalEncoder = window.AudioEncoder;
+    const originalOffline = window.OfflineAudioContext;
+    const referenceFile = await extractLargeMp4Audio(file, 16 * 1024 * 1024);
+    const reference = (await new originalOffline(1, 1, 48000).decodeAudioData(await referenceFile.arrayBuffer())).getChannelData(0);
+    let biggest = 0;
+    window.AudioEncoder = class { static async isConfigSupported() { return { supported: true }; } };
+    window.OfflineAudioContext = class extends originalOffline {
+      async decodeAudioData(data) {
+        const audio = await super.decodeAudioData(data);
+        biggest = Math.max(biggest, audio.duration);
+        return audio;
+      }
+    };
+    try {
+      const mixer = await prepareAndroidAudio({ audio: [segments], length: 5 }, signal);
+      const output = new Float32Array(240000);
+      let cursor = 0;
+      await mixer.encodeThrough({ encode(data) {
+        data.copyTo(output.subarray(cursor, cursor + data.numberOfFrames), { planeIndex: 0 });
+        cursor += data.numberOfFrames;
+      } }, 5, signal);
+      let squaredError = 0;
+      for (let i = 4000; i < 8000; i++) squaredError += (output[144000 + i] - reference[14424000 + i]) ** 2;
+      const rms = Math.sqrt(squaredError / 4000);
+      const peak = second => Math.max(...output.subarray(second * 48000, second * 48000 + 10000).map(Math.abs));
+      let reads = 0;
+      const fake = new File([new Blob([new Uint8Array(17 * 1024 * 1024)])], 'video.webm');
+      const slice = fake.slice.bind(fake);
+      fake.slice = (start, end) => { reads++; return slice(start, end); };
+      const passthrough = await audioDecodeSource({ file: fake, name: fake.name, kind: 'video' }, 32 * 1024 * 1024);
+      return { cursor, biggest, rms, first: peak(1), gap: peak(2), second: peak(4), reads, passthrough: passthrough === fake };
+    } finally {
+      window.AudioEncoder = originalEncoder;
+      window.OfflineAudioContext = originalOffline;
+    }
+  });
+  assert.equal(result.cursor, 240000);
+  assert.ok(result.biggest >= 2 && result.biggest < 2.3);
+  assert.ok(result.rms < 0.006, `El audio extraído perdió la posición original: ${result.rms}`);
+  assert.ok(result.first > 0.08 && result.first < 0.12);
+  assert.equal(result.gap, 0);
+  assert.ok(result.second > 0.26 && result.second < 0.34);
+  assert.equal(result.reads, 1);
+  assert.equal(result.passthrough, true);
+}
+
 async function testNativeAudioPaths(page) {
   await page.evaluate(async bytes => {
     const wave = new File([Uint8Array.from(bytes)], 'Mezcla.wav', { type: 'audio/wav' });
@@ -400,8 +460,9 @@ async function main() {
     await testNativeAudioPaths(page);
     await testLargeMp4(page, work);
     await testAudioMemoryRegression(page, work);
+    await testLongAudioWindows(page, work);
     assert.deepEqual(errors, []);
-    console.log('Correcto: carga, gestos, fundidos, recuperación, reenlace, H.264 en calidad a 1080p y 4K, mezcla y contrato AAC simulado, pantalla activa, audio conservado en el caso de 107 MB, extracción en más de 256 MiB y acción de compartir.');
+    console.log('Correcto: carga, gestos, fundidos, recuperación, reenlace, H.264 en calidad a 1080p y 4K, mezcla y contrato AAC simulado, pantalla activa, audio conservado en el caso de 107 MB, extracción en más de 256 MiB, recortes AAC en un MP4 de 330 s y acción de compartir.');
   } finally {
     if (browser) await browser.close();
     fs.rmSync(work, { recursive: true, force: true });

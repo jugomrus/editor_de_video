@@ -1,6 +1,6 @@
 # Editor de vídeo para Android
 
-La versión 0.2.2 requiere Android 10 o posterior. Empaqueta el editor HTML, sus scripts y sus fuentes locales. Se puede abrir y trabajar sin conexión.
+La versión 0.2.3 requiere Android 10 o posterior. Empaqueta el editor HTML, sus scripts y sus fuentes locales. Se puede abrir y trabajar sin conexión.
 
 ## Compilación
 
@@ -28,7 +28,7 @@ Si WebCodecs ofrece codificación H.264, **Exportar → MP4 experimental** rende
 
 En MP4 o MOV clásicos con una sola pista AAC, el editor intenta leer solo el audio cuando el medio pesa al menos 16 MiB o cuando el archivo completo excede la memoria disponible. La ruta se usa en la forma de onda, el análisis y el MP4 experimental. Si no hay extracción compatible, se utiliza el archivo completo cuando cabe en el presupuesto de memoria.
 
-El MP4 experimental conserva en Int16 los tramos usados, agrupando los superpuestos de un mismo archivo, cuando la conversión cabe en el presupuesto. La decodificación inicial aún requiere que cada pista quepa en memoria. La prioridad del renderizador aumenta durante la exportación y vuelve a ajustarse al finalizar.
+El MP4 experimental conserva en Int16 los tramos usados, agrupando los superpuestos de un mismo archivo, cuando la conversión cabe en el presupuesto. Si la pista completa supera el presupuesto, se decodifican solo los intervalos usados en MP4 o MOV clásicos con una pista AAC y una temporización compatible. Los intervalos se siguen ajustando al presupuesto de memoria. El WebView mantiene la política de prioridad predeterminada de Android durante la edición y la exportación.
 
 ### Prueba con un vídeo original
 
