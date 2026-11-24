@@ -84,7 +84,7 @@ async function readRows(file) {
 function parseTemplateNumber(value) {
   if (typeof value === 'number') return value;
   const text = String(value).trim();
-  if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(text)) {
+  if (/^[+-]?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(text)) {
     return Number(text.replaceAll('.', '').replace(',', '.'));
   }
   if (/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(text)) {
@@ -93,7 +93,7 @@ function parseTemplateNumber(value) {
   return NaN;
 }
 
-function applyRow(project, row, media = new Map()) {
+function applyRow(project, row, media = new Map(), interpretedNumbers) {
   const result = structuredClone(project);
   const assets = new Map(result.assets.map(asset => [asset.id, asset]));
   function cell(field) {
@@ -108,9 +108,11 @@ function applyRow(project, row, media = new Map()) {
   }
   function numeric(value) {
     if (!isTemplateMarker(value)) return value;
-    const raw = cell(templateNames(value)[0]);
+    const field = templateNames(value)[0];
+    const raw = cell(field);
     const number = parseTemplateNumber(raw);
     if (!Number.isFinite(number)) throw new Error('«' + raw + '» no es un número válido para ' + value + '.');
+    interpretedNumbers?.set(field, { raw, number });
     return number;
   }
   const linkedAssets = new Map();

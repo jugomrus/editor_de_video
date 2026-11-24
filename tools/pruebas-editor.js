@@ -60,6 +60,11 @@ window.addEventListener('load', async () => {
     const pop = { start: 0, length: 1, animIn: { type: 'pop', duration: 1, ease: 'spring' } };
     const expected = 0.3 + 0.7 * editor.animationProgress('spring', 0.25);
     assert(expected > 1 && editor.presetModifier(pop, 0.25).scale === expected, 'El rebote se aplica una vez.');
+    assert(editor.presetModifier(pop, 0).opacity === 0 && editor.presetModifier(pop, 0.125).opacity === 0.5 &&
+      editor.presetModifier(pop, 0.25).opacity === 1, 'El fundido de entrada ocupa el primer cuarto.');
+    const popOut = { start: 0, length: 1, animOut: { ...pop.animIn } };
+    assert(editor.presetModifier(popOut, 0.75).opacity === 1 && editor.presetModifier(popOut, 0.875).opacity === 0.5 &&
+      editor.presetModifier(popOut, 1).opacity === 0, 'El fundido de salida ocupa el último cuarto.');
     pop.animIn.ease = 'linear';
     assert(Math.abs(editor.presetModifier(pop, 0.5).scale - 0.65) < 1e-8, 'La escala respeta la curva elegida.');
   });
@@ -107,10 +112,12 @@ window.addEventListener('load', async () => {
     try { editor.applyRow(project, { ciudad: 'Córdoba' }); } catch { rejected = true; }
     assert(rejected, 'Debe rechazar una columna ausente.');
     const cases = [['1.250', 1250], ['1.250,5', 1250.5], ['-1.234.567,89', -1234567.89],
-      ['1.25', 1.25], ['0', 0], [1.25, 1.25]];
+      ['1.25', 1.25], ['0.125', 0.125], ['-0.500', -0.5], ['007.500', 7.5], ['1,250', 1.25], ['0', 0], [1.25, 1.25]];
     for (const [value, expected] of cases) {
-      const result = editor.applyRow(project, { ciudad: 'Córdoba', cifra: value });
+      const interpreted = new Map();
+      const result = editor.applyRow(project, { ciudad: 'Córdoba', cifra: value }, undefined, interpreted);
       assert(result.clips[0].textAnim.to === expected, 'Valor incorrecto para «' + value + '».');
+      assert(interpreted.get('cifra')?.number === expected && interpreted.get('cifra')?.raw === value, 'Valor mostrado en la vista previa.');
     }
     for (const value of ['1.2.34,5', '   ', '1,2,3']) {
       let invalid = false;

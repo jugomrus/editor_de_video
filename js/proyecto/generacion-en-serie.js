@@ -176,14 +176,19 @@ async function previewBatchRow(index) {
   const controller = new AbortController();
   batchController = controller;
   lockBatch(true);
+  $('batchSample').hidden = true;
   try {
     const { project } = prepareBatchBase();
     const row = mappedBatchRow(batchInput.rows[index]);
     const media = await findBatchMedia(requestedBatchMedia(project, [row]), state.assets, controller.signal);
     controller.signal.throwIfAborted();
-    displayBatchProject(applyRow(project, row, media), index);
+    const interpretedNumbers = new Map();
+    displayBatchProject(applyRow(project, row, media, interpretedNumbers), index);
     await drawBatchPreview(controller.signal);
-    $('batchStatus').textContent = 'Vista previa de la fila ' + (index + 1) + '.';
+    const values = [...interpretedNumbers].map(([field, { raw, number }]) =>
+      field + ' («' + raw + '» → ' + String(number).replace('.', ',') + ')');
+    const details = values.length ? ' Valores numéricos interpretados: ' + values.join(' · ') + '.' : '';
+    $('batchStatus').textContent = 'Vista previa de la fila ' + (index + 1) + '.' + details;
   } catch (error) { $('batchStatus').textContent = error.message; }
   finally { batchController = undefined; lockBatch(false); }
 }

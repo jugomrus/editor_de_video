@@ -25,7 +25,7 @@ const animationPresets = {
   slideDown: p => ({ y: -(1 - p) * 0.15, opacity: p }),
   slideLeft: p => ({ x: (1 - p) * 0.15, opacity: p }),
   slideRight: p => ({ x: -(1 - p) * 0.15, opacity: p }),
-  pop: p => ({ scale: 0.3 + 0.7 * p }),
+  pop: (p, visibleFraction) => ({ scale: 0.3 + 0.7 * p, opacity: clampComposition(visibleFraction * 4, 0, 1) }),
   zoomOut: p => ({ scale: 1 + 0.4 * (1 - p) }),
   blurIn: p => ({ blur: (1 - p) * 30 }),
   rotateIn: p => ({ rotation: (1 - p) * -15 }),
@@ -44,7 +44,7 @@ function presetModifier(clip, time) {
     if (!anim || remaining >= anim.duration) continue;
     const fraction = remaining / anim.duration;
     const progress = outgoing ? 1 - animationProgress(anim.ease, 1 - fraction) : animationProgress(anim.ease, fraction);
-    const changes = animationPresets[anim.type](progress);
+    const changes = animationPresets[anim.type](progress, fraction);
     for (const [key, value] of Object.entries(changes)) {
       if (['x', 'y', 'rotation', 'blur'].includes(key)) combined[key] += value;
       else combined[key] *= value;
