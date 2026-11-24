@@ -237,3 +237,31 @@ async function finalizeWebm(blob, signal) {
   return new Blob([blob.slice(0, segment.start), webmHeader(webmIds.segment, position), webmSeekIndex(entries), header,
     webmCueIndex(indexPoints), ...media], { type: blob.type });
 }
+
+// El multiplexor indexa el comienzo del último bloque. Conservamos su índice y
+// corregimos la duración declarada para incluir la duración del último fotograma.
+async function updateWebmFrameDuration(blob, seconds, signal) {
+  const reader = webmReader(blob, signal);
+  let segment;
+  for (let offset = 0; offset < blob.size;) {
+    const box = await reader.header(offset, blob.size);
+    if (box.id === webmIds.segment) { segment = box; break; }
+    offset = box.end;
+  }
+  if (!segment) return blob;
+  for (let offset = segment.data; offset < segment.end;) {
+    const box = await reader.header(offset, segment.end);
+    if (box.id === webmIds.cluster) return blob;
+    offset = box.end;
+    if (box.id !== webmIds.info) continue;
+    const fields = await reader.children(box);
+    const duration = fields.find(field => field.id === webmIds.duration);
+    if (!duration || duration.end - duration.data !== 8) return blob;
+    const scale = fields.find(field => field.id === webmIds.scale);
+    const nanoseconds = scale ? await reader.uint(scale) : 1000000;
+    const data = new Uint8Array(8);
+    new DataView(data.buffer).setFloat64(0, seconds * 1e9 / nanoseconds);
+    return new Blob([blob.slice(0, duration.data), data, blob.slice(duration.end)], { type: blob.type });
+  }
+  return blob;
+}

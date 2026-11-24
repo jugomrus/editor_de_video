@@ -9,6 +9,10 @@
 <script defer src="fuentes/catalogo.js"></script>
 <script defer src="js/edicion/fuentes-de-texto.js"></script>
 <script defer src="js/edicion/texto.js"></script>
+<script defer src="js/edicion/formas.js"></script>
+<script defer src="js/edicion/subtitulos.js"></script>
+<script defer src="js/edicion/graficos.js"></script>
+<script defer src="js/edicion/clips-generados.js"></script>
 <script defer src="js/edicion/editor-de-texto.js"></script>
 <script defer src="js/edicion/selector-de-fuentes.js"></script>
 <script defer src="js/edicion/historial.js"></script>
@@ -30,20 +34,32 @@
 <script defer src="js/exportacion/formato-exportacion.js"></script>
 <script defer src="js/edicion/composicion.js"></script>
 <script defer src="js/edicion/fotogramas-clave.js"></script>
+<script defer src="js/edicion/animaciones.js"></script>
+<script defer src="js/edicion/estado-visual.js"></script>
+<script defer src="js/edicion/controles-de-animacion.js"></script>
 <script defer src="js/proyecto/recuperacion.js"></script>
 <script defer src="js/proyecto/carpeta-de-medios.js"></script>
+<script defer src="js/proyecto/formato-de-proyecto.js"></script>
+<script defer src="js/proyecto/plantillas.js"></script>
 <script defer src="js/proyecto/proyecto.js"></script>
+<script defer src="js/proyecto/excel/xlsx.full.min.js"></script>
+<script defer src="js/proyecto/archivo-zip.js"></script>
+<script defer src="js/proyecto/generacion-en-serie.js"></script>
 <script defer src="js/exportacion/mp4.js"></script>
 <script defer src="js/edicion/audio-mp4-grande.js"></script>
 <script defer src="js/exportacion/webm.js"></script>
 <script defer src="js/exportacion/codificador-mp3/lame.min.js"></script>
 <script defer src="js/exportacion/audio-mp3.js"></script>
+<script defer src="js/exportacion/muxer/mp4-muxer.min.js"></script>
+<script defer src="js/exportacion/muxer/webm-muxer.min.js"></script>
+<script defer src="js/exportacion/codificacion-webcodecs.js"></script>
+<script defer src="js/exportacion/lectores-de-exportacion.js"></script>
 <script defer src="js/exportacion/renderizado.js"></script>
 </head>
 <body>
 <header>
   <div class="brand"><span class="brandmark" aria-hidden="true">▶</span><div><h1>Editor de vídeo local</h1><p class="sub">Biblioteca y montaje por pistas</p></div></div>
-  <div class="actions"><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button>
+  <div class="actions"><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button><button type="button" id="openBatch">Generar vídeos desde datos…</button>
     <details id="previewSettings" class="previewSettings">
       <summary>Formato de salida <small id="previewDimensions" aria-live="polite"></small></summary>
       <div class="formatOptions">
@@ -62,6 +78,7 @@
             <option value="2160">UHD · 2160p</option>
             <option value="custom">Personalizada</option>
           </select></label>
+          <label class="exportFormat">Fotogramas por segundo <select id="exportFrameRate"><option>24</option><option>25</option><option selected>30</option><option>60</option></select></label>
           <label class="exportFormat">Encuadre <select id="exportFit">
             <option value="contain">Encajar imagen completa</option>
             <option value="cover">Rellenar · recorte centrado</option>
@@ -80,7 +97,7 @@
   <div class="project"><label for="projectName">Proyecto</label><input id="projectName" value="Proyecto sin título" maxlength="120"><span class="offline">● Funciona sin conexión</span><small id="recoveryStatus" role="status"></small><button id="restoreRecovery" type="button" hidden>Recuperar montaje</button></div>
   <div class="work">
     <section class="panel" aria-labelledby="libraryTitle">
-      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
+      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
       <div id="library" aria-label="Archivos del proyecto"></div>
     </section>
     <section class="panel" aria-labelledby="previewTitle">
@@ -149,7 +166,7 @@
             <button type="button" id="rotateHalf" disabled>Girar 180°</button>
             <button type="button" id="flipHorizontal" aria-pressed="false" disabled>Voltear horizontal</button>
             <button type="button" id="flipVertical" aria-pressed="false" disabled>Voltear vertical</button>
-            <button type="button" id="resetComposition" title="Restablece el encuadre y elimina sus fotogramas clave" disabled>Restablecer encuadre</button>
+            <button type="button" id="setMediaField" disabled>Asignar campo de archivo</button><button type="button" id="resetComposition" title="Restablece el encuadre y elimina sus fotogramas clave" disabled>Restablecer encuadre</button>
             <small id="compositionAngle" class="compositionAngle" hidden></small>
           </div>
         </div>
@@ -166,7 +183,13 @@
           <p class="hint">Añade un fotograma clave. Luego mueve el cursor y ajusta el zoom, la posición o el giro.</p>
           <div class="actions" role="group" aria-label="Animación del encuadre">
             <div id="animationZoomSlot"></div>
+          <label>Opacidad (%) <input id="cameraOpacity" type="number" min="0" max="100" step="any" disabled></label>
+          <label>Desenfoque (px) <input id="cameraBlur" type="number" min="0" max="60" step="any" disabled></label>
+          <label>Curva hasta la siguiente clave <select id="cameraEase" disabled></select></label>
           </div>
+          <fieldset id="presetControls"><legend>Entrada y salida</legend></fieldset>
+          <button type="button" id="previewAnimation" disabled>Vista previa de la animación</button>
+          <details><summary>Animaciones para arrastrar</summary><div class="actions" id="animationPalette"></div></details>
           <div class="actions cameraNavigation" role="group" aria-label="Ir a los extremos del clip">
             <button type="button" id="cameraFirstFrame" disabled>Inicio del clip</button>
             <button type="button" id="cameraLastFrame" disabled>Último fotograma</button>
@@ -249,7 +272,12 @@
     </aside>
   </div>
   <section class="panel timeline" aria-labelledby="timelineTitle">
-    <div class="panelhead"><h2 id="timelineTitle">Línea de tiempo</h2><div class="actions"><button type="button" id="addText">＋ Texto</button><button class="primary" type="button" id="toggleTools" aria-controls="editorTools" aria-expanded="false">Herramientas</button></div></div>
+    <div class="panelhead"><h2 id="timelineTitle">Línea de tiempo</h2><div class="actions"><button type="button" id="addText">＋ Texto</button>
+      <details class="inlineMenu" id="shapeMenu"><summary>＋ Forma</summary><div class="actions">
+        <button type="button" data-shape="rect">Rectángulo</button><button type="button" data-shape="ellipse">Círculo o elipse</button>
+        <button type="button" data-shape="line">Línea</button><button type="button" data-shape="solid">Fondo de color</button>
+        <button type="button" data-shape="gradient">Fondo degradado</button><button type="button" data-shape="progress">Barra de progreso</button>
+      </div></details><button type="button" id="addChart">＋ Gráfico</button><button class="primary" type="button" id="toggleTools" aria-controls="editorTools" aria-expanded="false">Herramientas</button></div></div>
     <div class="bar">
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
@@ -261,14 +289,58 @@
   <p id="status" class="hint" role="status"></p>
   <input id="mediaRelinkInput" type="file" accept="audio/*,image/*,video/*" multiple hidden>
   <input id="mediaFolderInput" type="file" webkitdirectory multiple hidden>
-  <input id="mediaInput" type="file" accept="image/*,video/*,audio/*,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.svg,.ico,.heic,.heif,.tif,.tiff,.jxl,.mkv,.mov,.m4v,.avi,.mp3,.wav,.m4a,.flac,.ogg,.aac" multiple hidden> <input id="projectInput" type="file" accept=".json,application/json" hidden>
+  <input id="subtitleFile" type="file" accept=".srt,.vtt" multiple hidden><input id="mediaInput" type="file" accept="image/*,video/*,audio/*,.srt,.vtt,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.svg,.ico,.heic,.heif,.tif,.tiff,.jxl,.mkv,.mov,.m4v,.avi,.mp3,.wav,.m4a,.flac,.ogg,.aac" multiple hidden> <input id="projectInput" type="file" accept=".json,application/json" hidden>
 </main>
+<dialog id="subtitleDialog" aria-labelledby="subtitleTitle">
+  <form id="subtitleForm"><h2 id="subtitleTitle">Editar subtítulos</h2>
+    <label class="exportFormat">Frases y tiempos (SRT) <textarea name="cues" rows="10" required></textarea></label>
+    <div class="exportOptions">
+      <label>Modo <select name="mode"><option value="line">Frase completa</option><option value="karaoke">Karaoke</option><option value="word">Una palabra</option></select></label>
+      <label>Máximo de líneas <input name="maxLines" type="number" min="1" max="4" required></label>
+      <label>Tamaño <input name="size" type="number" min="8" max="300" required></label>
+      <label>Color <input name="color" type="color"></label><label>Palabra activa <input name="highlight" type="color"></label><label><input name="background" type="checkbox"> Fondo</label>
+    </div><p id="subtitleStatus" class="hint" role="status"></p><div class="actions"><button type="button" id="cancelSubtitles">Cancelar</button><button class="primary">Aplicar</button></div>
+  </form>
+</dialog>
+<dialog id="chartDialog" aria-labelledby="chartTitle">
+  <form id="chartForm"><h2 id="chartTitle">Gráfico animado</h2>
+    <label class="exportFormat">Datos (etiqueta y valor) <textarea name="data" rows="6" required></textarea></label>
+    <label>O cargar un CSV <input id="chartCsv" type="file" accept=".csv,text/csv"></label>
+    <div class="exportOptions"><label>Tipo <select name="type"></select></label>
+      <label>Duración (s) <input name="growDuration" type="number" min="0" max="10" step="any" required></label>
+      <label>Fuente <input name="family" list="chartFonts" required></label><datalist id="chartFonts"></datalist>
+      <label>Colores <input name="colors" required></label><label><input name="values" type="checkbox"> Mostrar valores</label><label><input name="grid" type="checkbox"> Cuadrícula</label>
+    </div><p id="chartStatus" class="hint" role="status"></p><div class="actions"><button type="button" id="cancelChart">Cancelar</button><button class="primary" id="applyChart">Aplicar</button></div>
+  </form>
+</dialog>
+<dialog id="shapeDialog" aria-labelledby="shapeTitle">
+  <form id="shapeForm">
+    <h2 id="shapeTitle">Forma o fondo</h2>
+    <div class="exportOptions"><label class="exportFormat">Tipo <select name="type"></select></label><label class="exportFormat">Relleno <select name="kind"></select></label></div>
+    <div class="exportOptions" id="shapeNumbers"></div>
+    <label class="exportFormat">Colores del relleno <input name="colors" placeholder="#0b5394, #3d85c6"></label>
+    <label class="exportFormat">Color del contorno <input name="strokeColor" type="color"></label>
+    <canvas id="shapeSample" class="generatedSample" aria-label="Vista previa de la forma"></canvas>
+    <p id="shapeStatus" class="hint" role="status"></p>
+    <div class="actions"><button type="button" id="cancelShape">Cancelar</button><button class="primary">Aplicar</button></div>
+  </form>
+</dialog>
 <dialog id="textDialog" aria-labelledby="textDialogTitle">
   <form id="textForm">
     <h2 id="textDialogTitle">Añadir texto</h2>
     <div class="textEditorLayout">
       <div class="textEditorPreview">
         <label class="exportFormat">Texto <textarea name="value" rows="4" maxlength="1500" required></textarea></label>
+        <div class="exportOptions">
+          <label>Animación del texto <select name="textAnimation"><option value="">Ninguna</option><option value="typewriter">Máquina de escribir</option><option value="words">Palabra a palabra</option><option value="lines">Línea a línea</option><option value="counter">Contador ({n})</option></select></label>
+          <label>Duración (s) <input name="animDuration" type="number" min="0.1" max="10" step="any"></label>
+          <label>Intervalo (s) <input name="animStagger" type="number" min="0" max="10" step="any"></label>
+          <label>Curva <select name="animEase"></select></label>
+        </div>
+        <div id="counterTextFields" class="exportOptions" hidden>
+          <label>Desde <input name="animFrom" title="Número o {{campo}}"></label><label>Hasta <input name="animTo" title="Número o {{campo}}"></label>
+          <label>Decimales <input name="animDecimals" type="number" min="0" max="6"></label>
+        </div>
         <div class="textSample"><canvas id="textSample" aria-label="Muestra de texto"></canvas></div>
         <p class="hint">El tamaño se expresa en píxeles para una salida cuyo lado corto mide 1080 px y se adapta al resto de resoluciones.</p>
       </div>
@@ -391,6 +463,14 @@
       <button type="submit" id="applyTransition" class="primary">Aplicar efecto</button>
     </div>
   </form>
+</dialog>
+<dialog id="batchDialog" aria-labelledby="batchTitle"><h2 id="batchTitle">Generar vídeos desde datos</h2>
+  <p class="hint" id="batchFields"></p><label class="exportFormat">Datos (CSV o Excel) <input id="batchFile" type="file" accept=".csv,.xlsx"></label>
+  <div class="exportOptions" id="batchMappings"></div><div class="batchTable"><table id="batchRows"></table></div>
+  <canvas id="batchSample" class="generatedSample" aria-label="Vista previa de la fila" hidden></canvas>
+  <div class="exportOptions"><label>Nombre <input id="batchPattern" value="Video_{{fila}}"></label><label>Formato <select id="batchFormat"><option value="mp4">MP4</option><option value="webm">WebM</option></select></label></div>
+  <p id="batchStatus" class="hint" role="status"></p><div id="batchErrors" class="hint"></div>
+  <div class="actions"><button id="closeBatch" type="button">Cerrar</button><button id="runBatch" type="button" class="primary" disabled>Generar vídeos</button><a id="batchDownload" hidden>Descargar ZIP</a></div>
 </dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle">
   <h2 id="exportTitle">Exportar montaje</h2>

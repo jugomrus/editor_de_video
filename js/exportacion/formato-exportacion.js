@@ -1,7 +1,7 @@
 'use strict';
 
 const exportSizePresets = new Map([[480, 854], [720, 1280], [1080, 1920], [1440, 2560], [2160, 3840]]);
-const previewOptionIds = ['exportOrientation', 'exportResolution', 'exportFit', 'exportWidth', 'exportHeight'];
+const previewOptionIds = ['exportOrientation', 'exportResolution', 'exportFit', 'exportWidth', 'exportHeight', 'exportFrameRate'];
 const evenExportSize = value => Math.max(2, 2 * Math.round(value / 2));
 const hasVideoDimensions = media =>
   [media?.videoWidth, media?.videoHeight].every(value => Number.isSafeInteger(value) && value > 0);
@@ -10,7 +10,8 @@ function readExportSettings() {
   const orientation = $('exportOrientation').value;
   const resolution = $('exportResolution').value;
   const fit = $('exportFit').value;
-  if (resolution !== 'custom') return { orientation, resolution, fit };
+  const frameRate = Number($('exportFrameRate').value);
+  if (resolution !== 'custom') return { orientation, resolution, fit, frameRate };
 
   const width = Number($('exportWidth').value), height = Number($('exportHeight').value);
   if (![width, height].every(value => Number.isInteger(value) && value >= 2 && value <= 3840 && value % 2 === 0)) {
@@ -20,7 +21,7 @@ function readExportSettings() {
   if ((orientation === 'landscape' && width <= height) || (orientation === 'portrait' && height <= width)) {
     throw new Error('Ajusta el ancho y el alto a la orientación elegida.');
   }
-  return { orientation, resolution, fit, width, height };
+  return { orientation, resolution, fit, width, height, frameRate };
 }
 
 function exportDimensions(first, settings = {}) {
@@ -58,19 +59,24 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0) {
   const visible = layers.filter(Boolean).sort((a, b) => b.clip.track - a.clip.track || a.clip.start - b.clip.start);
   for (const layer of visible) {
     const { media, clip, asset } = layer;
-    if (!clip.text && !(media.naturalWidth > 0 || (media.readyState >= 2 && hasVideoDimensions(media)))) continue;
+    const generated = isGeneratedClip(clip);
+    if (!generated && !(media?.naturalWidth > 0 || (media?.readyState >= 2 && hasVideoDimensions(media)))) continue;
     const source = hasVideoDimensions(asset) ? asset : media;
-    const transform = compositionTransformAt(clip, time);
-    const text = clip.text && textSurface(clip.text, canvas.width, canvas.height);
-    const rect = text ? textCompositionRect(canvas.width, canvas.height, text, transform) :
-      compositionRect(canvas.width, canvas.height, source, fit, transform);
+    const { visual, surface, rect } = visualLayerAt(clip, source, canvas.width, canvas.height, fit, time);
+    if (generated && !surface) continue;
     context.save();
-    const blend = clipCrossfade(clip, time);
-    context.globalAlpha = (blend?.incoming ? blend.progress : 1) * (text ? clip.text.opacity / 100 : 1);
+    context.globalAlpha = visual.opacity;
+    if ('filter' in context) context.filter = visualBlur(visual, canvas.width, canvas.height) || 'none';
     context.translate(rect.cx, rect.cy);
     context.scale(rect.flipX, rect.flipY);
     context.rotate(rect.radians);
-    context.drawImage(text ? text.canvas : media, -rect.drawWidth / 2, -rect.drawHeight / 2, rect.drawWidth, rect.drawHeight);
+    if (visual.reveal < 1) {
+      context.beginPath();
+      context.rect(-rect.drawWidth / 2, -rect.drawHeight / 2, rect.drawWidth * visual.reveal, rect.drawHeight);
+      context.clip();
+    }
+    if (surface) drawGeneratedClip(context, surface, rect);
+    else context.drawImage(media, -rect.drawWidth / 2, -rect.drawHeight / 2, rect.drawWidth, rect.drawHeight);
     context.restore();
     const effect = transitionFrame(clip.track, time);
     if (effect) {
@@ -114,6 +120,7 @@ function exportReferenceAsset() {
 function exportSizeLabel(width, height) { return width + ' × ' + height + ' px'; }
 
 function updatePreviewFrame() {
+  outputFrameRate = Number($('exportFrameRate').value);
   $('exportCustomSize').hidden = $('exportResolution').value !== 'custom';
   let settings;
   try { settings = readExportSettings(); }
@@ -131,6 +138,7 @@ for (const id of previewOptionIds) {
     if (id === 'exportOrientation' || id === 'exportResolution') orientCustomExportSize();
     updatePreviewFrame();
     refreshProjectDirty();
-    if (state.source) seek(state.time);
+    if (id === 'exportFrameRate') { syncPreview(); renderTimeline(); }
+    else if (state.source) seek(state.time);
   });
 }

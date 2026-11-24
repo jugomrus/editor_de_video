@@ -1,6 +1,6 @@
 'use strict';
 
-const defaultTransform = Object.freeze({ x: 0.5, y: 0.5, scale: 1, rotation: 0, flipX: false, flipY: false });
+const defaultTransform = Object.freeze({ x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, blur: 0, flipX: false, flipY: false });
 const compositionLayers = new Map();
 const compositionFrame = $('previewFrame');
 const compositionOutline = $('compositionOutline');
@@ -30,6 +30,8 @@ function validCompositionTransform(value) {
     Number.isFinite(value.y) && value.y >= 0 && value.y <= 1 &&
     Number.isFinite(value.scale) && value.scale >= 0.05 && value.scale <= 8 &&
     (value.rotation === undefined || (Number.isFinite(value.rotation) && value.rotation >= 0 && value.rotation < 360)) &&
+    (value.opacity === undefined || (Number.isFinite(value.opacity) && value.opacity >= 0 && value.opacity <= 1)) &&
+    (value.blur === undefined || (Number.isFinite(value.blur) && value.blur >= 0 && value.blur <= 60)) &&
     (value.flipX === undefined || typeof value.flipX === 'boolean') &&
     (value.flipY === undefined || typeof value.flipY === 'boolean'));
 }
@@ -73,12 +75,6 @@ function activeCompositionClips() {
     .sort((a, b) => b.track - a.track);
 }
 
-function clipCompositionRect(clip, media = assetOf(clip.asset)) {
-  const draft = compositionGesture?.clip === clip ? compositionGesture.draft : undefined;
-  return compositionRect(compositionSize.width, compositionSize.height, media, compositionFit,
-    draft ?? compositionTransformAt(clip, state.time));
-}
-
 function placeCompositionNode(node, rect) {
   const { width, height } = compositionSize;
   node.style.left = rect.x * 100 / width + '%';
@@ -90,17 +86,20 @@ function placeCompositionNode(node, rect) {
 function updateCompositionGeometry() {
   const visible = state.source ? [] : [...compositionLayers.values()].map(layer => layer.clip);
   let selected;
+  const bounds = compositionFrame.getBoundingClientRect();
   for (const clip of visible) {
     const layer = compositionLayers.get(clip.id);
     if (!layer) continue;
+    const draft = compositionGesture?.clip === clip ? compositionGesture.draft : undefined;
     const asset = assetOf(clip.asset);
     const source = hasVideoDimensions(asset) ? asset : layer.media;
-    if (clip.text) {
-      const { width, height } = compositionSize;
-      const surface = updateTextCompositionLayer(layer, width, height);
-      const draft = compositionGesture?.clip === clip ? compositionGesture.draft : undefined;
-      layer.rect = textCompositionRect(width, height, surface, draft ?? compositionTransformAt(clip, state.time));
-    } else layer.rect = clipCompositionRect(clip, source);
+    const { width, height } = compositionSize;
+    const { visual, surface, rect } = visualLayerAt(clip, source, width, height, compositionFit, state.time, draft);
+    layer.media.style.opacity = visual.opacity;
+    layer.media.style.filter = visualBlur(visual, bounds.width, bounds.height);
+    layer.media.style.clipPath = visual.reveal < 1 ? 'inset(0 ' + (1 - visual.reveal) * 100 + '% 0 0)' : '';
+    if (isGeneratedClip(clip)) updateGeneratedCompositionLayer(layer, surface);
+    layer.rect = rect;
     const { cx, cy, drawWidth, drawHeight, rotation, flipX, flipY } = layer.rect;
     placeCompositionNode(layer.media, { x: cx - drawWidth / 2, y: cy - drawHeight / 2, width: drawWidth, height: drawHeight });
     layer.media.style.transform = 'scale(' + flipX + ', ' + flipY + ') rotate(' + rotation + 'deg)';
@@ -147,7 +146,7 @@ function pauseCompositionLayers() {
 
 function syncComposition(force) {
   const clips = state.source ? [] : state.clips.filter(clip => {
-    if (kindOf(clip) !== 'video' || (!clip.text && !assetOf(clip.asset)?.url)) return false;
+    if (kindOf(clip) !== 'video' || (!isGeneratedClip(clip) && !assetOf(clip.asset)?.url)) return false;
     const range = effectClipRange(clip);
     return range.start <= state.time && state.time < range.end;
   }).sort((a, b) => b.track - a.track || a.start - b.start);
@@ -177,20 +176,20 @@ function syncComposition(force) {
   video.hidden = !primary && !(original?.url && original.kind === 'video');
   video.muted = !state.source;
   if (original) {
-    for (const key of ['left', 'top', 'width', 'height', 'zIndex', 'transform', 'opacity']) video.style[key] = '';
+    for (const key of ['left', 'top', 'width', 'height', 'zIndex', 'transform', 'opacity', 'filter', 'clipPath']) video.style[key] = '';
   }
 
   for (const clip of clips) {
     const asset = assetOf(clip.asset);
     let layer = compositionLayers.get(clip.id);
     if (!layer) {
-      const tag = clip.text ? 'canvas' : asset.kind === 'image' ? 'img' : 'video';
+      const tag = isGeneratedClip(clip) ? 'canvas' : asset.kind === 'image' ? 'img' : 'video';
       const media = clip === primary ? video : element(tag, 'compositionMedia');
       media.draggable = false;
       let player;
       if (clip === primary) player = picture;
       else {
-        if (clip.text) media.setAttribute('aria-hidden', 'true');
+        if (isGeneratedClip(clip)) media.setAttribute('aria-hidden', 'true');
         else if (asset.kind === 'image') media.alt = '';
         else {
           media.muted = true;
@@ -206,9 +205,8 @@ function syncComposition(force) {
     layer.clip = clip;
     const blend = clipCrossfade(clip, state.time);
     layer.media.style.zIndex = String((state.tracks.length - clip.track) * 2 + Number(Boolean(blend?.incoming)));
-    layer.media.style.opacity = (blend?.incoming ? blend.progress : 1) * (clip.text ? clip.text.opacity / 100 : 1);
     if (layer.player) connectPlayer(layer.player, asset, clip.id, Math.max(0, clipSourceTime(clip, state.time)), force, clipRate(clip));
-    else if (!clip.text && layer.url !== asset.url) { layer.url = asset.url; layer.media.src = asset.url; }
+    else if (!isGeneratedClip(clip) && layer.url !== asset.url) { layer.url = asset.url; layer.media.src = asset.url; }
   }
   updateCompositionGeometry();
   syncTransitionLayers(clips, state.time);

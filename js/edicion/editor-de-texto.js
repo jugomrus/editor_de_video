@@ -66,6 +66,7 @@ function openTextEditor(clip = null) {
     if (field.type === 'checkbox') field.checked = value;
     else field.value = value;
   }
+  loadTextAnimationForm(clip?.textAnim);
   const font = projectTextFonts.get(style.family);
   if (font) fontField.value = importedFontLabel(font);
   $('textError').textContent = '';
@@ -76,12 +77,13 @@ function openTextEditor(clip = null) {
   textFields.namedItem('value').select();
 }
 
-function addTextClip(text) {
+function addTextClip(text, textAnim) {
   const start = state.time;
   const track = state.tracks.findIndex(item => item.kind === 'video');
   const length = Math.min(defaultImageLength, maxTimeline - start);
   if (length <= epsilon) return false;
   const clip = { id: id(), asset: textAsset.id, start, offset: 0, length, track, text };
+  if (textAnim) clip.textAnim = textAnim;
   recordEdit();
   if (!canPlace([clip])) clip.track = prependVisualTrack();
   state.clips.push(clip);
@@ -98,13 +100,21 @@ textForm.addEventListener('submit', event => {
     $('textError').textContent = 'Escribe el texto y revisa el nombre de la fuente y los valores de formato.';
     return;
   }
+  const textAnim = formTextAnimation();
+  if (textAnim && (!validTextAnim(textAnim) || textAnim.type === 'counter' && !text.value.includes('{n}'))) {
+    $('textError').textContent = 'Revisa los valores de la animación. Para un contador, escribe {n} en el texto.';
+    return;
+  }
   if (editingTextClip) {
-    if (Object.keys(defaultText).some(key => editingTextClip.text[key] !== text[key])) {
+    if (Object.keys(defaultText).some(key => editingTextClip.text[key] !== text[key]) ||
+        JSON.stringify(textAnim) !== JSON.stringify(editingTextClip.textAnim)) {
       recordEdit();
       editingTextClip.text = text;
+      if (textAnim) editingTextClip.textAnim = textAnim;
+      else delete editingTextClip.textAnim;
       render();
     }
-  } else if (!addTextClip(text)) {
+  } else if (!addTextClip(text, textAnim)) {
     $('textError').textContent = 'Mueve el cursor a un punto anterior para añadir el texto.';
     return;
   }
@@ -113,6 +123,7 @@ textForm.addEventListener('submit', event => {
 });
 
 textForm.addEventListener('input', event => {
+  updateTextAnimationForm();
   if (event.target.id !== 'textFontFilter') drawTextSample();
 });
 $('addText').onclick = $('addTextFromTools').onclick = () => openTextEditor();
@@ -154,3 +165,47 @@ $('browseTextFonts').onclick = async () => {
     $('textError').textContent = 'No se pudo listar las fuentes. Puedes escribir su nombre o importar el archivo.';
   }
 };
+
+const textAnimationTypes = ['typewriter', 'words', 'lines', 'counter'];
+const textAnimationField = name => textFields.namedItem(name);
+
+function validTextAnim(anim) {
+  const numberOrField = value => Number.isFinite(value) || isTemplateMarker(value);
+  return Boolean(anim && textAnimationTypes.includes(anim.type) && validEase(anim.ease) &&
+    Number.isFinite(anim.duration) && anim.duration >= 0.1 && anim.duration <= 10 &&
+    (anim.stagger === undefined || Number.isFinite(anim.stagger) && anim.stagger >= 0 && anim.stagger <= 10) &&
+    (anim.type !== 'counter' || (numberOrField(anim.from) && numberOrField(anim.to) &&
+      Number.isInteger(anim.decimals) && anim.decimals >= 0 && anim.decimals <= 6)));
+}
+
+function updateTextAnimationForm() {
+  const type = textAnimationField('textAnimation').value;
+  $('counterTextFields').hidden = type !== 'counter';
+  textAnimationField('animDuration').disabled = textAnimationField('animEase').disabled = !type;
+  textAnimationField('animStagger').disabled = !['words', 'lines'].includes(type);
+  for (const key of ['animFrom', 'animTo', 'animDecimals']) textAnimationField(key).disabled = type !== 'counter';
+}
+
+function loadTextAnimationForm(anim) {
+  textAnimationField('animEase').replaceChildren(...easeOptions());
+  for (const [name, value] of Object.entries({
+    textAnimation: anim?.type ?? '', animDuration: anim?.duration ?? 0.5, animEase: anim?.ease ?? 'easeOut',
+    animStagger: anim?.stagger ?? 0.08, animFrom: anim?.from ?? 0, animTo: anim?.to ?? 100, animDecimals: anim?.decimals ?? 0,
+  })) textAnimationField(name).value = value;
+  updateTextAnimationForm();
+}
+
+function formTextAnimation() {
+  const type = textAnimationField('textAnimation').value;
+  if (!type) return undefined;
+  const animation = { type, duration: textAnimationField('animDuration').valueAsNumber,
+    ease: textAnimationField('animEase').value, stagger: textAnimationField('animStagger').valueAsNumber };
+  if (type === 'counter') {
+    for (const [key, input] of [['from', 'animFrom'], ['to', 'animTo']]) {
+      const value = textAnimationField(input).value.trim();
+      animation[key] = isTemplateMarker(value) ? value : value ? Number(value.replace(',', '.')) : NaN;
+    }
+    animation.decimals = textAnimationField('animDecimals').valueAsNumber;
+  }
+  return animation;
+}

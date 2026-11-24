@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const video = $('video');
-const trackTypes = { video: 'Vídeo', image: 'Imagen', audio: 'Audio', text: 'Texto' };
+const trackTypes = { video: 'Vídeo', image: 'Imagen', audio: 'Audio', text: 'Texto', shape: 'Forma', subtitles: 'Subtítulos', chart: 'Gráfico' };
 const assetDragType = 'application/x-video-asset';
 const makeTrack = (kind, name) => ({ kind, name, muted: false });
 const state = { assets: [], tracks: [makeTrack('video', 'Vídeo 1')], clips: [], transitions: [], active: 0, selection: new Set(), zoom: 36, time: 0, source: null };
@@ -10,12 +10,12 @@ const audioPlayers = new Map();
 const picture = { media: video, url: null, key: null, target: null };
 let playing = false, frame = 0, lastTick = 0, busy = false, dirty = false, sourceTime = 0, clipboard = [];
 const epsilon = 1e-8;
-const outputFrameRate = 30;
+let outputFrameRate = 30;
 const maxAssetLength = 86400, maxTimeline = maxAssetLength * 2;
 const defaultImageLength = 5;
 const id = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-const assetOf = assetId => assetId === textAsset.id ? textAsset : state.assets.find(asset => asset.id === assetId);
-const assetLength = asset => asset.kind === 'image' || asset.kind === 'text' ? defaultImageLength : asset.duration;
+const assetOf = assetId => (assetId?.startsWith('@') ? generatedAssetOf(assetId) : undefined) ?? state.assets.find(asset => asset.id === assetId);
+const assetLength = asset => isStillKind(asset.kind) ? defaultImageLength : asset.duration;
 const lengthOf = clip => clip.length;
 const minimumClipRate = 0.25, maximumClipRate = 4;
 const clipRate = clip => clip.rate ?? 1;
@@ -111,9 +111,14 @@ async function importFiles(files, position) {
   $('import').disabled = $('open').disabled = true;
   notice('Leyendo los archivos multimedia…');
   const errors = [], imported = [];
-  let added = 0, linked = 0, duplicates = 0;
+  let added = 0, linked = 0, duplicates = 0, subtitles = 0;
   try {
     for (const file of files) {
+      if (/\.(srt|vtt)$/i.test(file.name)) {
+        try { if (await importSubtitleFile(file, position ?? state.time)) subtitles++; }
+        catch (error) { errors.push(file.name + ' (' + error.message + ')'); }
+        continue;
+      }
       const key = mediaIdentity(file);
       const existing = state.assets.find(asset => mediaIdentity(asset) === key);
       if (existing?.url) { duplicates++; imported.push(existing); continue; }
@@ -145,7 +150,7 @@ async function importFiles(files, position) {
     const placement = position === undefined ? null : placeInPreview(imported, position);
     updateHistoryButtons();
     if (!placement?.added) render();
-    const result = [added && 'Importados: ' + added, linked && 'Vinculados: ' + linked,
+    const result = [subtitles && 'Subtítulos añadidos: ' + subtitles, added && 'Importados: ' + added, linked && 'Vinculados: ' + linked,
       duplicates && 'Ya en la biblioteca: ' + duplicates, placement?.message,
       errors.length && 'El navegador no ha podido leer: ' + errors.join(', ')];
     notice(result.filter(Boolean).join(' · '));
@@ -330,7 +335,9 @@ function splitClips(track) {
     const first = { ...clip, length: firstLength };
     delete first.fadeOut;
     delete second.fadeIn;
-    return [first, second];
+    delete first.animOut;
+    delete second.animIn;
+    return [fitClipAnimations(first), fitClipAnimations(second)];
   });
   state.transitions = state.transitions.map(transition => outgoingCuts.has(transition.from) ?
     { ...transition, from: outgoingCuts.get(transition.from) } : transition);

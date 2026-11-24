@@ -8,14 +8,14 @@ let rateClip, rateField;
 
 function clipRateTarget(selected = selectedClips()) {
   const first = selected[0];
-  if (!first || ['image', 'text'].includes(assetOf(first.asset)?.kind)) return null;
+  if (!first || isStillKind(assetOf(first.asset)?.kind)) return null;
   if (selected.length > 1 && (!first.linkId || selected.some(clip => clip.linkId !== first.linkId))) return null;
   return first;
 }
 
 function planClipRate(clip, rate) {
   const originals = withLinkedClips([clip]);
-  const changes = originals.map(original => ({
+  const changes = originals.map(original => fitClipAnimations({
     ...original, length: clipSourceLength(original) / rate, rate: rate === 1 ? undefined : rate,
   }));
   const byId = new Map(changes.map(change => [change.id, change]));

@@ -14,11 +14,11 @@ const mp4Candidates = level => ['mp4a.40.2', 'opus'].map(audio => 'video/mp4;cod
 
 function exportFormats() {
   const canExportVideo = typeof MediaRecorder === 'function' && typeof exportCanvas.captureStream === 'function';
-  const formats = canExportVideo ? [
+  const formats = [
     { label: 'MP4', extension: 'mp4', candidates: mp4Candidates('avc1.640028') },
     { label: 'WebM', extension: 'webm', candidates: ['video/webm;codecs=vp8,opus', 'video/webm'] },
-  ].map(format => ({ ...format, type: format.candidates.find(type => MediaRecorder.isTypeSupported(type)) }))
-    .filter(format => format.type) : [];
+  ].map(format => ({ ...format, type: format.candidates.find(type => canExportVideo && MediaRecorder.isTypeSupported(type)) }))
+    .filter(format => format.type || hasFrameEncoder());
   if (window.androidRenderExport) formats.push({ label: 'MP4 experimental', extension: 'android-mp4' });
   if (canExportMp3()) formats.push({ label: 'MP3 · Solo audio', extension: 'mp3' });
   return formats;
@@ -56,7 +56,7 @@ function buildExportPlan(audioOnly = false) {
     const hasSound = keys?.length ? keys.some(key => key.volume > 0) : gain > 0;
     if (audio && (track.muted || !hasSound)) continue;
     const asset = assetOf(clip.asset);
-    if (!clip.text && !asset?.url) throw new Error('Vuelve a vincular el archivo «' + (asset?.name ?? clip.asset) + '» para renderizar.');
+    if (!isGeneratedClip(clip) && !asset?.url) throw new Error('Vuelve a vincular el archivo «' + (asset?.name ?? clip.asset) + '» para renderizar.');
     const groups = audio ? audioTracks : visualTracks;
     if (!groups.has(clip.track)) groups.set(clip.track, []);
     const range = effectClipRange(clip);
@@ -71,133 +71,6 @@ function buildExportPlan(audioOnly = false) {
     return exportLanes(merged);
   });
   return { visual, reference: audioOnly ? null : exportReferenceAsset(), audio, length: duration() };
-}
-
-function waitForExportMedia(media, ready, signal, filename) {
-  return new Promise((resolve, reject) => {
-    const events = ['loadedmetadata', 'loadeddata', 'canplay', 'seeked', 'load', 'error'];
-    const timeout = setTimeout(() => finish(new Error('No se pudo preparar «' + filename + '».')), 15000);
-    function finish(error) {
-      clearTimeout(timeout);
-      for (const event of events) media.removeEventListener(event, check);
-      signal.removeEventListener('abort', abort);
-      if (error) reject(error);
-      else resolve();
-    }
-    function abort() { finish(signal.reason); }
-    function check(event) {
-      if (signal.aborted) abort();
-      else if (media.error || event?.type === 'error') finish(new Error('No se pudo leer «' + filename + '».'));
-      else if (ready()) finish();
-    }
-    for (const event of events) media.addEventListener(event, check);
-    signal.addEventListener('abort', abort, { once: true });
-    check();
-  });
-}
-
-function createExportReader(segment, mix, signal) {
-  if (segment.clip.text) return { media: null, ready: true, play() {}, dispose() {} };
-  const still = segment.asset.kind === 'image';
-  const media = element(still ? 'img' : mix ? 'audio' : 'video');
-  media.preload = 'auto';
-  media.playsInline = true;
-  media.muted = !mix;
-  const reader = { media, ready: false, started: false, disposed: false, error: null };
-  const controller = new AbortController();
-  const abort = () => controller.abort(signal.reason);
-  signal.addEventListener('abort', abort, { once: true });
-  if (signal.aborted) abort();
-  let processedUrl;
-  const route = mix ? createClipAudioRoute(mix.context, media, mix.destination) : null;
-  reader.prepared = (async () => {
-    const analysis = segment.analysis;
-    const offset = segment.offset - (analysis?.origin ?? 0);
-    if (route) {
-      const factor = enhancementGain(segment.clip, analysis);
-      route.set(segment.envelope ? 0 : segment.gain * factor, true);
-      if (segment.envelope) reader.updateGain = time => {
-        route.set(clipAudioGain(segment.clip, time) * factor, !reader.started);
-      };
-    }
-    if (analysis?.blob) processedUrl = URL.createObjectURL(analysis.blob);
-    media.src = processedUrl ?? segment.asset.url;
-    if (still) {
-      await waitForExportMedia(media, () => media.naturalWidth > 0, controller.signal, segment.asset.name);
-      reader.ready = true;
-      return;
-    }
-    await waitForExportMedia(media, () => media.readyState >= 1, controller.signal, segment.asset.name);
-    media.playbackRate = clipRate(segment.clip);
-    if (Math.abs(media.currentTime - offset) > 0.0001) media.currentTime = Math.max(0, offset);
-    await waitForExportMedia(media, () => media.readyState >= 2 && !media.seeking, controller.signal, segment.asset.name);
-    reader.ready = true;
-  })().catch(error => { if (!reader.disposed) reader.error = error; });
-
-  reader.play = () => {
-    if (still || !reader.ready || reader.started) return;
-    reader.started = true;
-    media.play().catch(() => {
-      if (!reader.disposed) reader.error = new Error('No se pudo reproducir «' + segment.asset.name + '» durante el renderizado.');
-    });
-  };
-  reader.dispose = () => {
-    reader.disposed = true;
-    signal.removeEventListener('abort', abort);
-    controller.abort();
-    route?.dispose();
-    if (!still) media.pause();
-    media.removeAttribute('src');
-    if (!still) media.load();
-    if (processedUrl) URL.revokeObjectURL(processedUrl);
-  };
-  return reader;
-}
-
-function exportSequence(segments, mix, signal) {
-  let index = 0;
-  const readers = new Map();
-  function readerAt(position) {
-    const segment = segments[position];
-    if (!segment) return null;
-    if (!readers.has(position)) readers.set(position, createExportReader(segment, mix, signal));
-    return readers.get(position);
-  }
-  return {
-    async prepare() {
-      const first = readerAt(0);
-      readerAt(1);
-      if (!first) return null;
-      await first.prepared;
-      if (first.error) throw first.error;
-      return first.media;
-    },
-    at(time, startPlayback) {
-      while (index < segments.length && time >= segments[index].end) {
-        readers.get(index)?.dispose();
-        readers.delete(index++);
-      }
-      const segment = segments[index];
-      if (!segment) return null;
-      const reader = readerAt(index);
-      readerAt(index + 1);
-      if (time < segment.start) return null;
-      if (reader.error) throw reader.error;
-      if (reader.media?.error) throw new Error('Error al leer «' + segment.asset.name + '» durante el renderizado.');
-      if (!reader.ready && time - segment.start > 0.12) {
-        throw new Error('«' + segment.asset.name + '» no estuvo listo a tiempo para el corte.');
-      }
-      if (startPlayback) {
-        reader.updateGain?.(time);
-        reader.play();
-      }
-      return reader.ready ? { media: reader.media, clip: segment.clip, asset: segment.asset } : null;
-    },
-    dispose() {
-      for (const reader of readers.values()) reader.dispose();
-      readers.clear();
-    },
-  };
 }
 
 function recordExport(recorder, signal) {
@@ -341,7 +214,21 @@ function updateExportSummary() {
     const settings = readExportSettings();
     const dimensions = exportDimensions(exportReferenceAsset(), settings);
     showExportDimensions(dimensions);
+    const extension = $('exportFormat').value;
     $('startExport').disabled = false;
+    if (extension !== 'android-mp4') {
+      const format = exportFormats().find(item => item.extension === extension);
+      const summarize = async () => {
+        let withAudio = true;
+        try { withAudio = Boolean(buildExportPlan(true).audio.length); } catch { /* Se informa al exportar. */ }
+        const config = await canUseWebCodecs(dimensions.width, dimensions.height, settings.frameRate, extension, withAudio);
+        if (!exportDialog.open || exportController || $('exportFormat').value !== extension) return;
+        $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma. La mezcla de audio, si existe, se realiza en tiempo real.' :
+          format?.type ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : 'No hay un codificador disponible para este formato y tamaño.';
+        $('startExport').disabled = !config && !format?.type;
+      };
+      summarize();
+    }
   } catch (error) {
     $('exportDimensions').textContent = error.message;
     $('startExport').disabled = true;
@@ -385,12 +272,18 @@ async function startExport() {
   exportProgress.hidden = false;
   exportProgress.value = 0;
   exportStatus.textContent = 'Preparando los clips…';
+  let frameConfig;
   const onVisibility = () => {
-    if (!nativeMp4 && document.hidden) controller.abort(new Error('Renderizado interrumpido al ocultar la pestaña. Puedes iniciarlo de nuevo.'));
+    if (!nativeMp4 && (!frameConfig || plan.audio.length) && document.hidden) controller.abort(new Error('Renderizado interrumpido al ocultar la pestaña. Puedes iniciarlo de nuevo.'));
   };
   document.addEventListener('visibilitychange', onVisibility);
   try {
     window.setAndroidExportScreenOn?.(true);
+    if (!audioOnly && !nativeMp4) {
+      const { width, height } = exportDimensions(plan.reference, settings);
+      frameConfig = await canUseWebCodecs(width, height, settings.frameRate, format.extension, Boolean(plan.audio.length));
+      if (!frameConfig && !format.type) throw new Error('No hay un codificador disponible para el formato seleccionado.');
+    }
     const onProgress = time => {
       if (!audioOnly) showExportDimensions(exportCanvas);
       exportProgress.value = time / plan.length;
@@ -415,6 +308,19 @@ async function startExport() {
     if (audioOnly) {
       blob = await renderMp3(plan, controller, onProgress);
       extension = 'mp3';
+    } else if (frameConfig) {
+      extension = format.extension;
+      blob = await renderExportFrames(plan, format, exportCanvas, controller, step => {
+        if (step.audio) {
+          exportProgress.value = step.time / plan.length * 0.5;
+          exportStatus.textContent = 'Mezclando audio · ' + Math.floor(step.time / plan.length * 100) + ' %';
+        } else {
+          showExportDimensions(exportCanvas);
+          const start = plan.audio.length ? 0.5 : 0;
+          exportProgress.value = start + step.frame / step.total * (1 - start);
+          exportStatus.textContent = 'Fotograma ' + step.frame + ' de ' + step.total;
+        }
+      }, settings, frameConfig);
     } else {
       const recording = await renderExport(plan, format, exportCanvas, controller, onProgress, settings);
       recordedType = recording.type;
@@ -431,7 +337,11 @@ async function startExport() {
     exportDownload.hidden = false;
     exportProgress.value = 1;
     const lacksH264 = extension === 'mp4' && !audioOnly && /codecs=/i.test(recordedType) && !/avc[13]|h264/i.test(recordedType);
+    const blurMissing = !audioOnly && !('filter' in exportCanvas.getContext('2d')) &&
+      state.clips.some(clip => clip.transform?.blur || clip.cameraKeys?.some(key => key.blur) ||
+        clip.animIn?.type === 'blurIn' || clip.animOut?.type === 'blurIn');
     exportStatus.textContent = audioOnly ? 'MP3 listo para descargar.' : 'Vídeo listo para descargar.' +
+      (blurMissing ? ' Este navegador ha exportado sin desenfoque.' : '') +
       (lacksH264 ? ' Aviso: este navegador no ha grabado H.264, así que algunos reproductores no abrirán el MP4. Prueba con WebM u otro navegador.' : '');
     exportDownload.focus();
   } catch (error) {

@@ -198,7 +198,7 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
   .editorTools{grid-column:1/-1}
 }
 
-.clip.textClip{background:#443553;border-color:#997db0}
+.clip.generatedClip{background:#443553;border-color:#997db0}
 .clip.textClip[aria-pressed=true]{background:#604476;border-color:#e0b4fc}
 .stage canvas.compositionMedia{position:absolute;top:0;left:0;pointer-events:none}
 #textDialog{width:min(920px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text)}
@@ -230,3 +230,15 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .audioEnhancement input[type="number"]{width:75px}
 .audioEnhancement input[type="range"]{width:100px}
 .audioEnhancement output{min-width:3.1em}
+
+.animInShade,.animOutShade{position:absolute;inset-block:0;pointer-events:none;background:#50cbf23b}
+.animInShade{left:0}.animOutShade{right:0;background:#bda2ff49}
+#presetControls input,#textDialog input[name=animDuration],#textDialog input[name=animStagger]{width:5.5rem}
+#presetControls .actions{margin:.35rem 0}
+
+.generatedSample{display:block;max-width:100%;max-height:18rem;object-fit:contain;background:#101825;margin:.5rem auto}
+.inlineMenu{position:relative}.inlineMenu>summary{cursor:pointer}.inlineMenu>.actions{position:absolute;z-index:14;right:0;top:100%;min-width:15rem;padding:.7rem;background:var(--panel,#192536);border:1px solid #53627a;border-radius:8px}
+
+.fieldBadge{position:absolute;top:1px;right:4px;font-size:.72rem;color:#fff;background:#215a70;padding:0 .2rem;border-radius:3px;pointer-events:none}
+.batchTable{max-height:13rem;overflow:auto;margin:.5rem 0}.batchTable th,.batchTable td{padding:.25rem .6rem;text-align:left;border-bottom:1px solid #53627a}
+#batchErrors{white-space:pre-wrap;max-height:8rem;overflow:auto}#batchSample{max-height:13rem}

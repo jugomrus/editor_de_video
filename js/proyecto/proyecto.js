@@ -3,7 +3,7 @@
 function projectContents() {
   const fonts = serializeTextFonts();
   const hasText = fonts.length || state.clips.some(clip => clip.text);
-  return { version: hasText ? 3 : 2, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
+  return { version: usesProjectV4() ? 4 : hasText ? 3 : 2, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
     output: Object.fromEntries(previewOptionIds.map(id => [id, $(id).value])),
     assets: state.assets.map(({ url, file, ...asset }) => asset), clips: state.clips, transitions: state.transitions };
 }
@@ -15,6 +15,7 @@ function refreshProjectDirty() {
 }
 
 function restoreProjectOutput(output) {
+  $('exportFrameRate').value = '30';
   for (const id of previewOptionIds) {
     const control = $(id), value = output?.[id];
     if (typeof value !== 'string') continue;
@@ -41,10 +42,10 @@ function saveProject() {
   notice(state.assets.length ? 'Proyecto descargado. Conserva los archivos originales para volver a vincularlos.' : 'Proyecto descargado.');
 }
 function readProject(project) {
-  if (!project || ![1, 2, 3].includes(project.version) || typeof project.name !== 'string' ||
+  if (!project || ![1, 2, 3, 4].includes(project.version) || typeof project.name !== 'string' ||
       !Array.isArray(project.tracks) || !project.tracks.length || !Array.isArray(project.assets) || !Array.isArray(project.clips)) return null;
   const legacy = project.version === 1;
-  const fonts = project.version === 3 ? project.fonts ?? [] : [];
+  const fonts = project.version >= 3 ? project.fonts ?? [] : [];
   if (!validTextFonts(fonts)) return null;
   const fontIds = new Set(fonts.map(font => font.id));
   const tracks = legacy ? project.tracks.map(name => makeTrack('video', name)) : project.tracks;
@@ -57,15 +58,17 @@ function readProject(project) {
       Number.isFinite(a.duration) && a.duration > 0 && a.duration <= maxAssetLength &&
       (a.hasAudio === undefined || typeof a.hasAudio === 'boolean') &&
       (a.kind === 'video' || a.kind === 'image' || a.kind === 'audio'))) return null;
-  if (project.version === 3) {
-    if (byId.has(textAsset.id)) return null;
-    byId.set(textAsset.id, textAsset);
+  const builtInAssets = project.version === 4 ? [textAsset, shapeAsset, chartAsset, subtitleAsset] :
+    project.version === 3 ? [textAsset] : [];
+  for (const asset of builtInAssets) {
+    if (byId.has(asset.id)) return null;
+    byId.set(asset.id, asset);
   }
   const clips = legacy ? project.clips.map(c => ({ ...c, offset: 0, length: byId.get(c?.asset)?.duration })) : project.clips;
   if (new Set(clips.map(clip => clip?.id)).size !== clips.length || !clips.every(c => c &&
       typeof c.id === 'string' && byId.has(c.asset) && Number.isInteger(c.track) && tracks[c.track] &&
       (tracks[c.track].kind === 'audio' ? ['video', 'audio'].includes(byId.get(c.asset).kind) : byId.get(c.asset).kind !== 'audio') &&
-      (c.asset === textAsset.id ? validClipText(c.text, fontIds) : c.text === undefined) &&
+      validExtendedClip(c, byId.get(c.asset), tracks[c.track].kind, project.version, fontIds) &&
       (c.transform === undefined || validCompositionTransform(c.transform)) &&
       (c.cameraKeys === undefined || (tracks[c.track].kind === 'video' &&
         validCameraKeys(c.cameraKeys, byId.get(c.asset).duration))) &&
@@ -78,7 +81,7 @@ function readProject(project) {
       (c.volume === undefined || (Number.isFinite(c.volume) && c.volume >= 0 && c.volume <= 1)) &&
       Number.isFinite(c.offset) && c.offset >= 0 && Number.isFinite(c.length) && c.length > 0 &&
       (c.rate === undefined || (Number.isFinite(c.rate) && c.rate >= minimumClipRate &&
-        c.rate <= maximumClipRate && !['image', 'text'].includes(byId.get(c.asset).kind))) &&
+        c.rate <= maximumClipRate && !isStillKind(byId.get(c.asset).kind))) &&
       c.offset + clipSourceLength(c) <= byId.get(c.asset).duration + epsilon) || !canPlace(clips, new Set(), tracks, [])) return null;
   if (legacy) {
     const pictures = [...clips];
@@ -133,7 +136,7 @@ async function openProject(file, recovering = false) {
     const project = readProject(JSON.parse(await file.text()));
     if (!project) throw new Error('Formato de proyecto inválido');
     if (dirty && !confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?')) return;
-    const families = new Set(project.clips.filter(clip => clip.text).map(clip => clip.text.family));
+    const families = new Set(project.clips.flatMap(clip => [clip.text?.family, clip.subtitles?.style.family, clip.chart?.style.family]).filter(Boolean));
     const [fonts, bundled] = await Promise.all([
       Promise.all(project.fonts.map(font => loadTextFont(font))),
       Promise.allSettled([...families].map(loadBundledTextFont)),
@@ -241,7 +244,7 @@ for (const [target, preview] of [[$('library'), false], [$('previewStage'), true
 }
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || $('exportDialog').open || transitionDialog.open ||
-      $('clipRateDialog').open || trimDurationDialog.open || textDialog.open) return;
+      document.querySelector('dialog[open]')) return;
   if (event.key === 'Escape') { cancelClipDrag(); endCompositionGesture(true); }
   const key = event.key.toLowerCase();
   const modifier = event.ctrlKey || event.metaKey;

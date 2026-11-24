@@ -6,6 +6,7 @@ const undoHistory = [];
 const redoHistory = [];
 const historyLimit = 50;
 
+// Las propiedades anidadas de cada clip se sustituyen completas para conservar el historial y las cachés.
 function editSnapshot() {
   return {
     tracks: state.tracks.map(track => ({ ...track })),

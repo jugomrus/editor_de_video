@@ -94,21 +94,27 @@ function renderTimeline() {
       seek((event.clientX - lane.getBoundingClientRect().left) / scale);
     });
     lane.addEventListener('dragover', event => {
-      if (event.dataTransfer.types.includes(assetDragType)) {
+      if (event.dataTransfer.types.includes(assetDragType) || (kind === 'video' && event.dataTransfer.types.includes('Files'))) {
         event.preventDefault(); event.dataTransfer.dropEffect = 'copy';
       }
     });
     lane.addEventListener('drop', event => {
       event.preventDefault();
+      const rawStart = Math.max(0, (event.clientX - lane.getBoundingClientRect().left) / scale);
+      const files = [...event.dataTransfer.files].filter(file => /\.(srt|vtt)$/i.test(file.name));
+      if (kind === 'video' && files.length) {
+        state.active = index;
+        importFiles(files, rawStart);
+        return;
+      }
       const asset = assetOf(event.dataTransfer.getData(assetDragType));
       if (!asset?.url) return;
-      const rawStart = Math.max(0, (event.clientX - lane.getBoundingClientRect().left) / scale);
       const start = snapInsertedClip(asset, index, rawStart, Math.round(rawStart * 10) / 10);
       insertClip(asset.id, index, start);
     });
     for (const clip of clipsOn(index)) {
       const asset = assetOf(clip.asset);
-      const status = clip.text ? ' textClip' : asset.url ? '' : ' unlinked';
+      const status = isGeneratedClip(clip) ? ' generatedClip' : asset.url ? '' : ' unlinked';
       const button = element('button', 'clip' + status + (clip.linkId ? ' paired' : ''));
       button.dataset.clip = clip.id;
       button.style.left = (clip.start * scale) + 'px';
@@ -118,10 +124,12 @@ function renderTimeline() {
       button.title = displayName + ' · ' + clockText(clip.start) + '–' + clockText(endOf(clip));
       if (clip.linkId) button.title += ' · Vídeo y audio vinculados';
       if (clipRate(clip) !== 1) button.title += ' · Velocidad ' + clipRateValue(clipRate(clip) * 100) + ' %';
+      addTemplateBadge(button, clip);
       button.setAttribute('aria-label', button.title + ' · ' + name);
       const summary = element('small', '', trackTypes[kind === 'audio' ? kind : asset.kind] + ' · ' + lengthOf(clip).toFixed(2) + ' s');
-      button.append(element('b', '', displayName), summary);
-      if (clip.text) button.ondblclick = () => openTextEditor(clip);
+      button.prepend(element('b', '', displayName), summary);
+      if (isGeneratedClip(clip)) button.ondblclick = () => openGeneratedEditor(clip);
+      if (kind === 'video') { addAnimationShades(button, clip); bindAnimationDrop(button, clip); }
       bindClipDrag(button, clip);
       lane.append(button);
       if (kind === 'audio') {

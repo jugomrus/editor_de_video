@@ -1,6 +1,6 @@
 'use strict';
 
-const cameraProperties = ['x', 'y', 'scale'];
+const cameraProperties = ['x', 'y', 'scale', 'opacity', 'blur'];
 const cameraZoom = $('cameraZoom');
 const addCameraKey = $('addCameraKey');
 const removeCameraKey = $('removeCameraKey');
@@ -12,7 +12,7 @@ function validCameraKeys(keys, assetDuration) {
   return Array.isArray(keys) && keys.every((key, index) => key &&
     Number.isFinite(key.time) && key.time >= 0 && key.time <= assetDuration + epsilon &&
     (!index || key.time > keys[index - 1].time + epsilon) &&
-    validCompositionTransform({ x: key.x, y: key.y, scale: key.scale, rotation: key.rotation }));
+    (key.ease === undefined || validEase(key.ease)) && validCompositionTransform(key));
 }
 
 function compositionTransformAt(clip, time) {
@@ -29,8 +29,16 @@ function compositionTransformAt(clip, time) {
   const before = keys[Math.max(0, low - 1)];
   const after = keys[Math.min(low, keys.length - 1)];
   const progress = before === after ? 0 : (sourceTime - before.time) / (after.time - before.time);
-  const smooth = progress * progress * (3 - 2 * progress);
-  for (const name of cameraProperties) base[name] = before[name] + (after[name] - before[name]) * smooth;
+  const smooth = animationProgress(before.ease ?? 'smooth', progress);
+  for (const name of cameraProperties) {
+    const start = before[name] ?? base[name], end = after[name] ?? base[name];
+    base[name] = start + (end - start) * smooth;
+  }
+  base.x = clampComposition(base.x, 0, 1);
+  base.y = clampComposition(base.y, 0, 1);
+  base.scale = clampComposition(base.scale, 0.05, 8);
+  base.opacity = clampComposition(base.opacity, 0, 1);
+  base.blur = clampComposition(base.blur, 0, 60);
   const startAngle = before.rotation ?? base.rotation;
   const endAngle = after.rotation ?? base.rotation;
   const difference = endAngle - startAngle;
@@ -60,6 +68,11 @@ function storeCameraKey(clip, time, transform) {
   const previous = cameraKeyAt(clip, time);
   const key = { time: previous?.time ?? clipSourceTime(clip, time),
     x: transform.x, y: transform.y, scale: transform.scale, rotation: transform.rotation };
+  for (const name of ['opacity', 'blur']) {
+    if (transform[name] !== defaultTransform[name] || previous?.[name] !== undefined ||
+        clip.transform?.[name] !== undefined || clip.cameraKeys?.some(item => item[name] !== undefined)) key[name] = transform[name];
+  }
+  if (previous?.ease) key.ease = previous.ease;
   clip.cameraKeys = [...(clip.cameraKeys ?? []).filter(item => item !== previous), key]
     .sort((a, b) => a.time - b.time);
 }
@@ -134,6 +147,8 @@ function updateCameraControls(clip, transform) {
   const enabled = Boolean(clip) && !playing && !busy;
   const key = enabled && cameraKeyAt(clip, state.time);
   cameraZoom.disabled = !enabled;
+  updateCameraVisualControls(enabled, key, transform);
+  updatePresetControls(clip, enabled);
   addCameraKey.disabled = !enabled || Boolean(key);
   removeCameraKey.disabled = !key;
   $('cameraFirstFrame').disabled = $('cameraLastFrame').disabled = !enabled;

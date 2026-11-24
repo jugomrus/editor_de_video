@@ -158,7 +158,9 @@ function playDuration() {
   const original = assetOf(state.source);
   return original ? (original.kind === 'image' ? 0 : original.duration) : duration();
 }
+let animationPreviewEnd;
 function pause() {
+  animationPreviewEnd = undefined;
   cancelPreviewAudioPreparation();
   previewAudioAnalysis.clear();
   previewAnalysisKey = undefined;
@@ -199,10 +201,13 @@ function tick(now) {
   if (!playing) return;
   const elapsed = (now - lastTick) / 1000;
   lastTick = now;
-  const limit = playDuration();
+  const limit = animationPreviewEnd ?? playDuration();
   if (state.source) sourceTime = Math.min(limit, sourceTime + elapsed);
   else state.time = Math.min(limit, state.time + elapsed);
-  if ((state.source ? sourceTime : state.time) >= limit) pause();
+  if ((state.source ? sourceTime : state.time) >= limit) {
+    if (animationPreviewEnd !== undefined) state.time = Math.max(0, (Math.ceil(limit * outputFrameRate - epsilon) - 1) / outputFrameRate);
+    pause();
+  }
   syncPreview();
   $('split').disabled = $('toolsSplit').disabled = !splitTargets().length;
   if (playing) frame = requestAnimationFrame(tick);
