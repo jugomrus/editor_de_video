@@ -45,13 +45,20 @@ function waitForVideoQueue(encoder, signal) {
   signal.throwIfAborted();
   if (encoder.encodeQueueSize <= 8) return Promise.resolve();
   return new Promise((resolve, reject) => {
+    let timer;
     function finish(error) {
+      clearTimeout(timer);
       encoder.removeEventListener('dequeue', check);
       signal.removeEventListener('abort', abort);
       if (error) reject(error);
       else resolve();
     }
-    function check() { if (encoder.encodeQueueSize <= 8) finish(); }
+    function check() {
+      clearTimeout(timer);
+      if (encoder.encodeQueueSize <= 8) finish();
+      // Algunos navegadores con WebCodecs no emiten dequeue.
+      else timer = setTimeout(check, 16);
+    }
     function abort() { finish(signal.reason); }
     encoder.addEventListener('dequeue', check);
     signal.addEventListener('abort', abort, { once: true });

@@ -25,7 +25,7 @@ const animationPresets = {
   slideDown: p => ({ y: -(1 - p) * 0.15, opacity: p }),
   slideLeft: p => ({ x: (1 - p) * 0.15, opacity: p }),
   slideRight: p => ({ x: -(1 - p) * 0.15, opacity: p }),
-  pop: p => ({ scale: 0.3 + 0.7 * easings.spring(clampComposition(p, 0, 1)) }),
+  pop: p => ({ scale: 0.3 + 0.7 * p }),
   zoomOut: p => ({ scale: 1 + 0.4 * (1 - p) }),
   blurIn: p => ({ blur: (1 - p) * 30 }),
   rotateIn: p => ({ rotation: (1 - p) * -15 }),
@@ -39,9 +39,11 @@ const validClipAnimation = anim => Boolean(anim && Object.hasOwn(animationPreset
 
 function presetModifier(clip, time) {
   const combined = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, blur: 0, reveal: 1, grow: 1 };
-  for (const [anim, elapsed] of [[clip.animIn, time - clip.start], [clip.animOut, endOf(clip) - time]]) {
-    if (!anim || elapsed >= anim.duration) continue;
-    const progress = animationProgress(anim.ease, elapsed / anim.duration);
+  const edges = [[clip.animIn, time - clip.start, false], [clip.animOut, endOf(clip) - time, true]];
+  for (const [anim, remaining, outgoing] of edges) {
+    if (!anim || remaining >= anim.duration) continue;
+    const fraction = remaining / anim.duration;
+    const progress = outgoing ? 1 - animationProgress(anim.ease, 1 - fraction) : animationProgress(anim.ease, fraction);
     const changes = animationPresets[anim.type](progress);
     for (const [key, value] of Object.entries(changes)) {
       if (['x', 'y', 'rotation', 'blur'].includes(key)) combined[key] += value;

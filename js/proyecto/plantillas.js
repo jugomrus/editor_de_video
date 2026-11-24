@@ -81,6 +81,18 @@ async function readRows(file) {
   return { header, rows };
 }
 
+function parseTemplateNumber(value) {
+  if (typeof value === 'number') return value;
+  const text = String(value).trim();
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(text)) {
+    return Number(text.replaceAll('.', '').replace(',', '.'));
+  }
+  if (/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(text)) {
+    return Number(text.replace(',', '.'));
+  }
+  return NaN;
+}
+
 function applyRow(project, row, media = new Map()) {
   const result = structuredClone(project);
   const assets = new Map(result.assets.map(asset => [asset.id, asset]));
@@ -96,8 +108,8 @@ function applyRow(project, row, media = new Map()) {
   }
   function numeric(value) {
     if (!isTemplateMarker(value)) return value;
-    const raw = String(cell(templateNames(value)[0])).trim();
-    const number = raw ? Number(raw.replace(',', '.')) : NaN;
+    const raw = cell(templateNames(value)[0]);
+    const number = parseTemplateNumber(raw);
     if (!Number.isFinite(number)) throw new Error('«' + raw + '» no es un número válido para ' + value + '.');
     return number;
   }

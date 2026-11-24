@@ -38,6 +38,7 @@ cameraEase.onchange = () => {
 };
 
 const presetControls = new Map();
+const defaultPresetEase = type => type === 'pop' ? 'spring' : 'smooth';
 for (const [property, label] of [['animIn', 'Entrada'], ['animOut', 'Salida']]) {
   const group = element('div', 'actions');
   const type = element('select');
@@ -54,7 +55,8 @@ for (const [property, label] of [['animIn', 'Entrada'], ['animOut', 'Salida']]) 
       const clip = selectedPresetClip();
       if (!clip || playing || busy) return;
       const time = Number.isFinite(duration.valueAsNumber) ? clampComposition(duration.valueAsNumber, 0.1, 10) : 0.6;
-      setClipPreset(clip, property, type.value ? { type: type.value, duration: time, ease: ease.value } : undefined);
+      const curve = control === type ? defaultPresetEase(type.value) : ease.value;
+      setClipPreset(clip, property, type.value ? { type: type.value, duration: time, ease: curve } : undefined);
     };
   }
   $('presetControls').append(group);
@@ -120,7 +122,7 @@ function bindAnimationDrop(button, clip) {
     if (busy || playing) return;
     const [edge, type] = effect.split(':');
     selectPaletteEffect(null);
-    setClipPreset(clip, edge, { type, duration: 0.6, ease: 'smooth' });
+    setClipPreset(clip, edge, { type, duration: 0.6, ease: defaultPresetEase(type) });
   });
 }
 
@@ -140,7 +142,7 @@ function createAnimationPalette() {
       button.onclick = () => {
         const clip = selectedPresetClip();
         if (clip && !busy && !playing && (type !== 'grow' || clip.shape)) {
-          setClipPreset(clip, edge, { type, duration: 0.6, ease: 'smooth' });
+          setClipPreset(clip, edge, { type, duration: 0.6, ease: defaultPresetEase(type) });
         }
       };
       palette.append(button);
