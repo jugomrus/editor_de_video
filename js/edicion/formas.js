@@ -11,8 +11,13 @@ const shapeRanges = { width: [1, 100], height: [1, 100], radius: [0, 250], strok
 const shapeSurfaces = new WeakMap();
 const validColor = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 
+function shapeDimension(shape, axis) {
+  return shape.type === 'fullFrame' && !shape.customSize ? 100 : shape[axis];
+}
+
 function validClipShape(shape) {
   return Boolean(shape && Object.hasOwn(shapeTypes, shape.type) && shape.fill && Object.hasOwn(shapeFills, shape.fill.kind) &&
+    (shape.customSize === undefined || typeof shape.customSize === 'boolean') &&
     Array.isArray(shape.fill.colors) && shape.fill.colors.length >= (['linear', 'radial'].includes(shape.fill.kind) ? 2 : 1) &&
     shape.fill.colors.length <= 4 && shape.fill.colors.every(color => validColor(color) || isTemplateMarker(color)) &&
     Number.isFinite(shape.fill.angle) && shape.fill.angle >= 0 && shape.fill.angle <= 360 && validColor(shape.strokeColor) &&
@@ -24,8 +29,8 @@ function shapeSurface(shape, frameWidth, frameHeight, grow = 1) {
   const cached = shapeSurfaces.get(shape);
   if (cached?.aspect === aspect && cached.grow === grow) return cached;
   const full = shape.type === 'fullFrame';
-  const width = 1080 * Math.max(1, aspect) * (full ? 1 : shape.width / 100);
-  const height = 1080 * Math.max(1, 1 / aspect) * (full ? 1 : shape.height / 100);
+  const width = 1080 * Math.max(1, aspect) * shapeDimension(shape, 'width') / 100;
+  const height = 1080 * Math.max(1, 1 / aspect) * shapeDimension(shape, 'height') / 100;
   const canvas = element('canvas');
   const raster = Math.min(1, 4096 / Math.max(width, height), Math.sqrt(4000000 / (width * height)));
   canvas.width = Math.max(1, Math.ceil(width * raster));
@@ -103,6 +108,7 @@ function formShape() {
     const value = input.valueAsNumber;
     shape[key] = input.disabled && !(value >= min && value <= max) ? defaultShape[key] : value;
   }
+  if (shape.type === 'fullFrame') shape.customSize = true;
   const angle = shapeInput('angle');
   shape.fill = { kind: shapeInput('kind').value, angle: angle.disabled && !(angle.valueAsNumber >= 0 && angle.valueAsNumber <= 360) ? defaultShape.fill.angle : angle.valueAsNumber,
     colors: shapeColors.read() };
@@ -117,6 +123,7 @@ function openShapeEditor(clip = null, preset = 'rect') {
   selectedShapePreset = preset;
   const shape = clip?.shape ?? { ...defaultShape, ...shapePresets[preset] };
   for (const key of ['type', 'strokeColor', ...Object.keys(shapeRanges)]) shapeInput(key).value = shape[key];
+  for (const axis of ['width', 'height']) shapeInput(axis).value = shapeDimension(shape, axis);
   shapeInput('kind').value = shape.fill.kind;
   shapeInput('angle').value = shape.fill.angle;
   shapeColors.set(shape.fill.colors);
@@ -132,7 +139,7 @@ function drawShapeSample() {
   shapeColors.limits(gradient ? 2 : 1, gradient ? 4 : 1);
   $('shapeColors').hidden = type === 'line' || kind === 'none';
   const fields = { kind: type !== 'line', angle: type !== 'line' && kind === 'linear',
-    radius: type === 'rect', width: type !== 'fullFrame', height: !['fullFrame', 'line'].includes(type),
+    radius: type === 'rect', height: type !== 'line',
     strokeColor: hasStroke };
   for (const [name, visible] of Object.entries(fields)) {
     const input = shapeInput(name);
@@ -150,7 +157,12 @@ function drawShapeSample() {
 }
 
 fillShapeForm();
-shapeForm.oninput = drawShapeSample;
+shapeForm.oninput = event => {
+  if (event.target === shapeInput('type') && event.target.value === 'fullFrame') {
+    for (const axis of ['width', 'height']) shapeInput(axis).value = 100;
+  }
+  drawShapeSample();
+};
 shapeForm.onsubmit = event => {
   event.preventDefault();
   const shape = formShape();

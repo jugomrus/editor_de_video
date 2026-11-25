@@ -94,11 +94,13 @@ function updateCompositionGeometry() {
     const asset = assetOf(clip.asset);
     const source = hasVideoDimensions(asset) ? asset : layer.media;
     const { width, height } = compositionSize;
-    let { visual, surface, rect } = visualLayerAt(clip, source, width, height, compositionFit, state.time, draft);
+    const shapeDraft = compositionGesture?.clip === clip ? compositionGesture.shapeDraft : undefined;
+    const visualClip = shapeDraft ? { ...clip, shape: shapeDraft } : clip;
+    let { visual, surface, rect } = visualLayerAt(visualClip, source, width, height, compositionFit, state.time, draft);
     if (!playing && state.selection.has(clip.id) && clip.animIn && state.time - clip.start < 1 / outputFrameRate &&
         (visual.opacity <= 0.01 || visual.reveal <= 0.01 || visual.grow <= 0.01)) {
       // La ayuda de edición se dibuja solo en la vista previa detenida.
-      const still = { ...clip, animIn: undefined, animOut: undefined, textAnim: undefined };
+      const still = { ...visualClip, animIn: undefined, animOut: undefined, textAnim: undefined };
       ({ visual, surface, rect } = visualLayerAt(still, source, width, height, compositionFit, state.time, draft));
       visual.opacity *= 0.45;
     }
@@ -119,6 +121,7 @@ function updateCompositionGeometry() {
   const h = rect ? Math.min(height, rect.y + rect.height) - y : 0;
   compositionOutline.hidden = playing || !selected || w <= 0 || h <= 0;
   rotationHandle.hidden = compositionOutline.hidden;
+  updateFrameResizeHandles(rect, !compositionOutline.hidden && !busy && selected.clip.shape?.type === 'fullFrame');
   if (!compositionOutline.hidden) {
     placeCompositionNode(compositionOutline, { x, y, width: w, height: h });
     const pointer = compositionGesture?.rotationPoint;
@@ -258,9 +261,13 @@ function moveCompositionTransform(gesture, point) {
 
 function endCompositionGesture(cancel = false) {
   if (!compositionGesture) return;
-  const { pointerId, clip, draft } = compositionGesture;
+  const { pointerId, clip, draft, shapeDraft } = compositionGesture;
   compositionGesture = null;
   if (compositionFrame.hasPointerCapture(pointerId)) compositionFrame.releasePointerCapture(pointerId);
+  if (!cancel && shapeDraft) {
+    recordEdit();
+    clip.shape = shapeDraft;
+  }
   if (!cancel && draft && commitCameraTransform(clip, draft)) return;
   updateCompositionGeometry();
 }
@@ -275,9 +282,11 @@ for (const corner of Object.keys(compositionCorners)) {
 compositionFrame.addEventListener('pointerdown', event => {
   if (event.button !== 0 || state.source || compositionGesture) return;
   const point = compositionPoint(event);
+  if (busy) return;
   const corner = compositionCorners[event.target.dataset.corner];
+  const frameAxis = event.target.dataset.frameAxis;
   const rotating = event.target === rotationHandle;
-  const hit = rotating || corner ? selectedCompositionClip() : activeCompositionClips().findLast(clip => {
+  const hit = rotating || corner || frameAxis ? selectedCompositionClip() : activeCompositionClips().findLast(clip => {
     const rect = compositionLayers.get(clip.id)?.rect;
     return rect && pointOnComposition(rect, point);
   });
@@ -291,9 +300,9 @@ compositionFrame.addEventListener('pointerdown', event => {
   updateSelection();
   renderLibrary();
   syncPreview();
-  compositionGesture = { clip: hit, point, corner, rotating, rect: compositionLayers.get(hit.id).rect,
+  compositionGesture = { clip: hit, point, corner, rotating, frameAxis, rect: compositionLayers.get(hit.id).rect,
     original: compositionTransformAt(hit, state.time), pointerId: event.pointerId };
-  if (rotating) rotationHandle.focus({ preventScroll: true });
+  if (rotating || frameAxis) event.target.focus({ preventScroll: true });
   compositionFrame.setPointerCapture(event.pointerId);
 });
 function updateCompositionGesture(event) {
@@ -301,7 +310,15 @@ function updateCompositionGesture(event) {
   if (!gesture || gesture.pointerId !== event.pointerId) return;
   const point = compositionPoint(event);
   const previous = gesture.draft ?? gesture.original;
-  if (gesture.rotating) {
+  if (gesture.frameAxis) {
+    const axis = gesture.frameAxis, { rect } = gesture;
+    const dx = (point.x - gesture.point.x) * rect.flipX;
+    const dy = (point.y - gesture.point.y) * rect.flipY;
+    const basis = axis === 'width' ? rect.drawWidth : rect.drawHeight;
+    const projection = axis === 'width' ? dx * rect.cos + dy * rect.sin : dy * rect.cos - dx * rect.sin;
+    const original = shapeDimension(gesture.clip.shape, axis);
+    gesture.shapeDraft = resizedBackground(gesture.clip.shape, axis, 2 * projection * original / basis);
+  } else if (gesture.rotating) {
     const { cx, cy } = gesture.rect;
     if (Math.hypot(point.x - cx, point.y - cy) < Math.min(compositionSize.width, compositionSize.height) / 100) return;
     const delta = Math.atan2(point.y - cy, point.x - cx) - Math.atan2(gesture.point.y - cy, gesture.point.x - cx);
@@ -324,6 +341,52 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     endCompositionGesture(type !== 'pointerup');
   });
 }
+function resizedBackground(shape, axis, increment) {
+  const current = shapeDimension(shape, axis);
+  const value = Math.round(clampComposition(current + increment, 1, 100) * 10) / 10;
+  if (!Number.isFinite(value) || current === value) return undefined;
+  return { ...shape, customSize: true, width: shapeDimension(shape, 'width'), height: shapeDimension(shape, 'height'), [axis]: value };
+}
+
+const frameResizeHandles = ['width', 'height'].map(axis => {
+  const horizontal = axis === 'width';
+  const handle = element('button', 'frameResizeHandle');
+  handle.type = 'button';
+  handle.hidden = true;
+  handle.dataset.frameAxis = axis;
+  handle.style.cursor = horizontal ? 'ew-resize' : 'ns-resize';
+  handle.title = horizontal ? 'Ajustar el ancho del fondo' : 'Ajustar el alto del fondo';
+  handle.setAttribute('aria-label', handle.title + ' · Arrastra o usa las flechas');
+  handle.addEventListener('keydown', event => {
+    const negative = horizontal ? 'ArrowLeft' : 'ArrowUp';
+    const positive = horizontal ? 'ArrowRight' : 'ArrowDown';
+    if (event.key !== negative && event.key !== positive) return;
+    const clip = selectedCompositionClip();
+    if (busy || playing || clip?.shape?.type !== 'fullFrame') return;
+    event.preventDefault();
+    const shape = resizedBackground(clip.shape, axis, (event.key === negative ? -1 : 1) * (event.shiftKey ? 5 : 1));
+    if (!shape) return;
+    recordEdit();
+    clip.shape = shape;
+    updateCompositionGeometry();
+  });
+  compositionFrame.append(handle);
+  return { handle, horizontal };
+});
+
+function updateFrameResizeHandles(rect, enabled) {
+  const { width, height } = compositionSize;
+  for (const { handle, horizontal } of frameResizeHandles) {
+    handle.hidden = !enabled;
+    if (!enabled) continue;
+    const span = horizontal ? rect.drawWidth / 2 : rect.drawHeight / 2;
+    const x = rect.cx + span * (horizontal ? rect.cos : -rect.sin) * rect.flipX;
+    const y = rect.cy + span * (horizontal ? rect.sin : rect.cos) * rect.flipY;
+    handle.style.left = 'clamp(10px, ' + x * 100 / width + '%, calc(100% - 10px))';
+    handle.style.top = 'clamp(10px, ' + y * 100 / height + '%, calc(100% - 10px))';
+  }
+}
+
 function selectedCompositionClip() {
   return activeCompositionClips().findLast(clip => state.selection.has(clip.id) && compositionLayers.has(clip.id));
 }

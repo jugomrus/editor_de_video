@@ -31,6 +31,7 @@
 <script defer src="js/edicion/linea-de-tiempo.js"></script>
 <script defer src="js/edicion/gestos-de-linea-de-tiempo.js"></script>
 <script defer src="js/edicion/herramientas.js"></script>
+<script defer src="js/edicion/quitar-efectos.js"></script>
 <script defer src="js/edicion/velocidad.js"></script>
 <script defer src="js/edicion/recorte-por-duracion.js"></script>
 <script defer src="js/exportacion/formato-exportacion.js"></script>
@@ -98,57 +99,23 @@
 </header>
 <main>
   <div class="project"><label for="projectName">Proyecto</label><input id="projectName" value="Proyecto sin título" maxlength="120"><span class="offline">● Funciona sin conexión</span><small id="recoveryStatus" role="status"></small><button id="restoreRecovery" type="button" hidden>Recuperar montaje</button></div>
-  <div class="work">
-    <section class="panel" aria-labelledby="libraryTitle">
-      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
-      <div id="library" aria-label="Archivos del proyecto"></div>
-    </section>
-    <section class="panel" aria-labelledby="previewTitle">
-      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><small id="previewMode">Línea de tiempo</small></div>
-      <div class="stage" id="previewStage">
-        <div class="stageFrame" id="previewFrame">
-          <video id="video" playsinline preload="metadata" hidden aria-label="Reproductor de vídeo"></video>
-          <img id="previewImage" alt="" hidden draggable="false">
-          <div id="compositionOutline" class="compositionOutline" hidden></div>
-          <button id="compositionRotateHandle" class="compositionRotateHandle" type="button" hidden aria-label="Girar el clip arrastrando o con las flechas izquierda y derecha" title="Arrastra para girar · Flechas 1° · Mayús + flechas 0,1°">↻</button>
-        </div>
-        <div class="stageText" id="stageText"></div>
-      </div>
-      <div class="transport">
-        <button id="previousFrame" type="button" title="Fotograma anterior ( , )" aria-label="Fotograma anterior">|◀</button>
-        <button id="play" type="button" title="Reproducir o pausar (Espacio)">▶ Reproducir</button>
-        <button id="nextFrame" type="button" title="Fotograma siguiente ( . )" aria-label="Fotograma siguiente">▶|</button>
-        <span class="clock" id="clock">00:00.000 / 00:00.000</span>
-        <div class="mixLevel">
-          <label for="mixPeak">Pico de mezcla</label>
-          <meter id="mixPeak" min="-60" max="0" low="-12" high="-3" optimum="-18" value="-60"></meter>
-          <span id="mixPeakLabel">Silencio</span>
-        </div>
-        <span class="hint" id="previewFrameNumber"></span>
-      </div>
-    </section>
-    <aside id="editorTools" class="panel editorTools effectsPalette" aria-labelledby="toolsTitle" hidden>
-      <div class="panelhead">
-        <h2 id="toolsTitle">Herramientas</h2>
-        <button type="button" id="closeTools" aria-label="Cerrar herramientas">Cerrar</button>
-        <small id="toolsContext" class="toolsContext"></small>
-      </div>
-      <div class="toolTabs" role="tablist" aria-label="Secciones de herramientas">
-        <button type="button" id="tab-montage" role="tab" aria-controls="tool-montage" aria-selected="true">Montaje</button>
-        <button type="button" id="tab-image" role="tab" aria-controls="tool-image" aria-selected="false" tabindex="-1">Imagen</button>
-        <button type="button" id="tab-text" role="tab" aria-controls="tool-text" aria-selected="false" tabindex="-1">Texto</button>
-        <button type="button" id="tab-animation" role="tab" aria-controls="tool-animation" aria-selected="false" tabindex="-1">Animación</button>
-        <button type="button" id="tab-audio" role="tab" aria-controls="tool-audio" aria-selected="false" tabindex="-1">Audio</button>
-        <button type="button" id="tab-transitions" role="tab" aria-controls="tool-transitions" aria-selected="false" tabindex="-1">Transiciones</button>
-        <button type="button" id="tab-tracks" role="tab" aria-controls="tool-tracks" aria-selected="false" tabindex="-1">Pistas y vista</button>
-      </div>
-      <section id="tool-montage" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-montage">
+      <nav class="toolTabs" id="toolMenus" aria-label="Herramientas">
+        <button type="button" id="tab-montage" aria-controls="tool-montage" aria-expanded="false">Montaje</button>
+        <button type="button" id="tab-image" aria-controls="tool-image" aria-expanded="false">Imagen</button>
+        <button type="button" id="tab-text" aria-controls="tool-text" aria-expanded="false">Texto</button>
+        <button type="button" id="tab-animation" aria-controls="tool-animation" aria-expanded="false">Animación</button>
+        <button type="button" id="tab-audio" aria-controls="tool-audio" aria-expanded="false">Audio</button>
+        <button type="button" id="tab-transitions" aria-controls="tool-transitions" aria-expanded="false">Transiciones</button>
+        <button type="button" id="tab-tracks" aria-controls="tool-tracks" aria-expanded="false">Pistas y vista</button>
+      </nav>
+    <div id="editorTools" class="effectsPalette">
+      <section id="tool-montage" class="toolBody" popover="manual" aria-labelledby="tab-montage">
         <div class="actions">
           <button id="toolsSplit" type="button" title="Dividir en la posición del cursor (S)">Dividir</button>
           <button id="cut">Cortar</button>
           <button id="copy">Copiar</button>
           <button id="paste" title="Pegar en el cursor, a partir de la pista activa">Pegar</button>
-          <button id="remove">Eliminar</button>
+          <button id="remove">Eliminar clips</button><button id="openRemoveEffects" type="button" disabled>Quitar efectos…</button>
           <button id="rippleDelete" type="button" title="Eliminar y cerrar el tramo en todas las pistas (Mayús+Supr)" aria-keyshortcuts="Shift+Delete">Eliminar y cerrar hueco</button>
           <button id="selectAll">Seleccionar todo</button>
           <button id="clear">Deseleccionar</button>
@@ -157,31 +124,31 @@
           <label>Mover a <select id="moveTrack" aria-label="Mover selección a una pista"></select></label>
         </div>
       </section>
-      <section id="tool-image" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-image" hidden>
+      <section id="tool-image" class="toolBody" popover="manual" aria-labelledby="tab-image">
         <div id="imageZoomSlot" class="cameraControls">
           <label>Zoom del clip (%) <input id="cameraZoom" type="number" min="5" max="800" step="0.1" disabled></label>
         </div>
         <div class="compositionTools">
-          <small id="compositionHint">Arrastra el elemento para moverlo, las esquinas para cambiar su tamaño y el tirador ↻ para girarlo.</small>
+          <small id="compositionHint">En Vista previa, arrastra el clip para moverlo, sus esquinas para cambiar el tamaño y ↻ para girarlo. Los fondos tienen tiradores laterales y campos de ancho y alto.</small>
           <div class="actions" role="group" aria-label="Encuadre del clip seleccionado">
             <button type="button" id="rotateLeft" aria-label="Girar 90° a la izquierda" disabled>↶ 90° izq.</button>
             <button type="button" id="rotateRight" aria-label="Girar 90° a la derecha" disabled>↷ 90° der.</button>
             <button type="button" id="rotateHalf" disabled>Girar 180°</button>
             <button type="button" id="flipHorizontal" aria-pressed="false" disabled>Voltear horizontal</button>
             <button type="button" id="flipVertical" aria-pressed="false" disabled>Voltear vertical</button>
-            <button type="button" id="resetComposition" title="Restablece el encuadre y elimina sus fotogramas clave" disabled>Restablecer encuadre</button>
+            <button type="button" id="editShapeFromTools" disabled>Editar forma o fondo…</button><button type="button" id="resetComposition" title="Restablece el encuadre y elimina sus fotogramas clave" disabled>Restablecer encuadre</button>
             <small id="compositionAngle" class="compositionAngle" hidden></small>
           </div>
         </div>
       </section>
-      <section id="tool-text" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-text" hidden>
+      <section id="tool-text" class="toolBody" popover="manual" aria-labelledby="tab-text">
         <div class="actions">
           <button type="button" id="addTextFromTools">＋ Añadir texto</button>
           <button type="button" id="editText" disabled>Editar texto y formato</button>
         </div>
         <p class="hint">El texto se añade en la posición del cursor. Arrástralo en la vista previa para moverlo o abre Animación para usar fotogramas clave.</p>
       </section>
-      <section id="tool-animation" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-animation" hidden>
+      <section id="tool-animation" class="toolBody" popover="manual" aria-labelledby="tab-animation">
         <section class="effectGroup animationSection" aria-labelledby="presetTitle">
           <div class="actions animationHeading"><h3 id="presetTitle">Entrada y salida</h3><button class="primary" type="button" id="previewAnimation" disabled>▶ Previsualizar clip</button></div>
           <div id="presetControls"></div>
@@ -210,7 +177,7 @@
           </div>
         </section>
       </section>
-      <section id="tool-audio" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-audio" hidden>
+      <section id="tool-audio" class="toolBody" popover="manual" aria-labelledby="tab-audio">
         <div class="actions">
           <button id="unlinkAudio" title="Editar por separado el vídeo y su audio">Desvincular audio</button>
         </div>
@@ -254,7 +221,7 @@
           </div>
         </section>
       </section>
-      <section id="tool-transitions" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-transitions" hidden>
+      <section id="tool-transitions" class="toolBody" popover="manual" aria-labelledby="tab-transitions">
         <section class="effectGroup" aria-labelledby="videoEffects">
           <h3 id="videoEffects">Efectos de vídeo</h3>
           <p class="hint">Arrastra al corte (+) de una pista de vídeo, o elige el efecto y pulsa el corte.</p>
@@ -266,7 +233,7 @@
           </div>
         </section>
       </section>
-      <section id="tool-tracks" class="toolBody" role="tabpanel" tabindex="0" aria-labelledby="tab-tracks" hidden>
+      <section id="tool-tracks" class="toolBody" popover="manual" aria-labelledby="tab-tracks">
         <div class="actions">
           <label title="Acerca los clips al cursor y a los bordes de otros clips"><input id="snapClips" type="checkbox" checked> Imán</label>
           <label class="zoom">Zoom de la línea de tiempo <input id="zoom" type="range" min="6" max="120" value="36"></label>
@@ -274,7 +241,36 @@
           <button id="addAudioTrack">＋ Pista de audio</button>
         </div>
       </section>
-    </aside>
+    </div>
+  <div class="work">
+    <section class="panel" aria-labelledby="libraryTitle">
+      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
+      <div id="library" aria-label="Archivos del proyecto"></div>
+    </section>
+    <section class="panel" aria-labelledby="previewTitle">
+      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><small id="previewMode">Línea de tiempo</small></div>
+      <div class="stage" id="previewStage">
+        <div class="stageFrame" id="previewFrame">
+          <video id="video" playsinline preload="metadata" hidden aria-label="Reproductor de vídeo"></video>
+          <img id="previewImage" alt="" hidden draggable="false">
+          <div id="compositionOutline" class="compositionOutline" hidden></div>
+          <button id="compositionRotateHandle" class="compositionRotateHandle" type="button" hidden aria-label="Girar el clip arrastrando o con las flechas izquierda y derecha" title="Arrastra para girar · Flechas 1° · Mayús + flechas 0,1°">↻</button>
+        </div>
+        <div class="stageText" id="stageText"></div>
+      </div>
+      <div class="transport">
+        <button id="previousFrame" type="button" title="Fotograma anterior ( , )" aria-label="Fotograma anterior">|◀</button>
+        <button id="play" type="button" title="Reproducir o pausar (Espacio)">▶ Reproducir</button>
+        <button id="nextFrame" type="button" title="Fotograma siguiente ( . )" aria-label="Fotograma siguiente">▶|</button>
+        <span class="clock" id="clock">00:00.000 / 00:00.000</span>
+        <div class="mixLevel">
+          <label for="mixPeak">Pico de mezcla</label>
+          <meter id="mixPeak" min="-60" max="0" low="-12" high="-3" optimum="-18" value="-60"></meter>
+          <span id="mixPeakLabel">Silencio</span>
+        </div>
+        <span class="hint" id="previewFrameNumber"></span>
+      </div>
+    </section>
   </div>
   <section class="panel timeline" aria-labelledby="timelineTitle">
     <div class="panelhead"><h2 id="timelineTitle">Línea de tiempo</h2><div class="actions"><button type="button" id="addText">＋ Texto</button>
@@ -282,7 +278,8 @@
         <button type="button" data-shape="rect">Rectángulo</button><button type="button" data-shape="ellipse">Círculo o elipse</button>
         <button type="button" data-shape="line">Línea</button><button type="button" data-shape="solid">Fondo de color</button>
         <button type="button" data-shape="gradient">Fondo degradado</button><button type="button" data-shape="progress">Barra de progreso</button>
-      </div><button type="button" id="addChart">＋ Gráfico</button><button class="primary" type="button" id="toggleTools" aria-controls="editorTools" aria-expanded="false">Herramientas</button></div></div>
+      </div><button type="button" id="addChart">＋ Gráfico</button></div></div>
+    <div id="effectTarget" class="effectTarget actions" hidden><span id="effectTargetMessage" role="status"></span><button id="cancelEffectTarget" type="button">Cancelar efecto</button></div>
     <div class="bar">
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
@@ -478,6 +475,10 @@
   <section class="dialogStack" data-batch-step="2" hidden><p id="batchSummary"></p><div class="dialogGrid"><label class="exportFormat">Nombre de archivo <input id="batchPattern" value="Video_{{fila}}"></label><label class="exportFormat">Formato <select id="batchFormat"><option value="mp4">MP4</option><option value="webm">WebM</option></select></label></div><p class="hint"><code>{{fila}}</code> inserta el número de la fila de datos, a partir de 1. También puedes usar los nombres de los campos asignados.</p><div id="batchErrors" class="hint"></div></section>
   <p id="batchStatus" class="hint" role="status"></p><div class="actions"><button id="closeBatch" type="button">Cerrar</button><button id="batchBack" type="button" hidden>Atrás</button><button id="batchNext" type="button" class="primary" disabled>Continuar</button><button id="runBatch" type="button" class="primary" hidden disabled>Generar vídeos</button><a id="batchDownload" hidden>Descargar ZIP</a></div>
 </dialog>
+<dialog class="editorDialog wideDialog" id="removeEffectsDialog" aria-labelledby="removeEffectsTitle">
+  <form id="removeEffectsForm"><h2 id="removeEffectsTitle">Quitar efectos</h2><p class="hint">Marca los efectos que quieres retirar de los clips seleccionados o de sus cortes.</p><div id="effectsToRemove" class="dialogStack"></div>
+    <div class="actions"><button type="button" id="cancelRemoveEffects">Cancelar</button><button type="submit" class="primary" id="applyRemoveEffects" disabled>Quitar seleccionados</button></div>
+  </form></dialog>
 <dialog class="editorDialog" id="exportDialog" aria-labelledby="exportTitle">
   <h2 id="exportTitle">Exportar montaje</h2>
   <label id="androidScreenOption" hidden><input type="checkbox" id="androidKeepScreenOn"> Mantener la pantalla encendida</label>

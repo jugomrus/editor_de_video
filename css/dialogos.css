@@ -50,3 +50,20 @@
 .animationTiles button{display:grid;justify-items:center;align-content:start;gap:3px;padding:5px 3px;font-size:11px;line-height:1.2;text-align:center}
 .animationTiles canvas{width:100%;max-width:100px;height:auto;background:#101512;border-radius:4px}
 @media(max-width:700px){.sampleColumn{position:static}.sampleColumn canvas{max-height:24vh}}
+
+.toolTabs{position:sticky;top:8px;z-index:7;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.toolTabs button{font-size:13px;padding:.35rem .65rem}
+.toolTabs [aria-expanded=true]{background:#2b4431;color:var(--accent);border-color:var(--accent)}
+.toolBody{position:fixed;inset:auto;margin:0;width:min(520px,calc(100vw - 16px));max-height:min(50dvh,420px);padding:12px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);box-shadow:0 12px 32px #0009}
+.toolBody:popover-open{display:grid;gap:10px;align-content:start}
+.toolBody button,.toolBody select{font-size:13px}
+.toolBody select{max-width:100%}
+.effectTarget{padding:8px 14px;background:#23392a;color:var(--text);border-bottom:1px solid var(--accent)}
+.effectTarget button{font-size:12px}
+[data-effect-guide=videoCut] [data-effect-target-kind=videoCut],
+[data-effect-guide=audioCross] [data-effect-target-kind=audioCross],
+[data-effect-guide=fadeIn] [data-fade=fadeIn],
+[data-effect-guide=fadeOut] [data-fade=fadeOut]{background:var(--accent);color:#162419;box-shadow:0 0 0 2px #101512,0 0 0 4px var(--accent);z-index:4}
+.assetRemove{padding:.35rem .55rem;color:#ffc3ad}
+.frameResizeHandle{position:absolute;z-index:2147483647;width:17px;height:17px;padding:0;border:2px solid #142519;border-radius:4px;background:var(--accent);touch-action:none;transform:translate(-50%,-50%)}
+.frameResizeHandle:hover:not(:disabled){background:#d2ffc9}

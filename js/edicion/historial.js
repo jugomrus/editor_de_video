@@ -6,6 +6,15 @@ const undoHistory = [];
 const redoHistory = [];
 const historyLimit = 50;
 
+function releaseDiscardedAssets(entries) {
+  for (const { libraryChange } of entries) {
+    const url = libraryChange?.asset.url;
+    if (!url || state.assets.some(asset => asset.url === url)) continue;
+    if (!undoHistory.some(entry => entry.libraryChange?.asset.url === url) &&
+        !redoHistory.some(entry => entry.libraryChange?.asset.url === url)) URL.revokeObjectURL(url);
+  }
+}
+
 // Las propiedades anidadas de cada clip se sustituyen completas para conservar el historial y las cachés.
 function editSnapshot() {
   return {
@@ -24,16 +33,17 @@ function updateHistoryButtons() {
 }
 
 function resetHistory() {
-  undoHistory.length = redoHistory.length = 0;
+  releaseDiscardedAssets(undoHistory.splice(0).concat(redoHistory.splice(0)));
   updateHistoryButtons();
 }
 
-function recordEdit() {
+function recordEdit(libraryChange) {
   cancelClipDrag();
   endCompositionGesture(true);
-  undoHistory.push(editSnapshot());
-  if (undoHistory.length > historyLimit) undoHistory.shift();
-  redoHistory.length = 0;
+  undoHistory.push({ ...editSnapshot(), libraryChange });
+  const discarded = redoHistory.splice(0);
+  if (undoHistory.length > historyLimit) discarded.push(undoHistory.shift());
+  releaseDiscardedAssets(discarded);
   dirty = true;
   scheduleRecovery();
   updateHistoryButtons();
@@ -44,8 +54,16 @@ function restoreEdit(from, to, message) {
   cancelClipDrag();
   endCompositionGesture(true);
   pause();
-  to.push(editSnapshot());
-  Object.assign(state, from.pop(), { source: null });
+  const { libraryChange, ...snapshot } = from.pop();
+  const inverse = editSnapshot();
+  if (libraryChange) {
+    const { asset, index, restore } = libraryChange;
+    if (restore) state.assets.splice(index, 0, asset);
+    else state.assets = state.assets.filter(item => item.id !== asset.id);
+    inverse.libraryChange = { ...libraryChange, restore: !restore };
+  }
+  to.push(inverse);
+  Object.assign(state, snapshot, { source: null });
   refreshProjectDirty();
   render();
   updateHistoryButtons();

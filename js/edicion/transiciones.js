@@ -190,6 +190,7 @@ function drawTransitionMarker(lane, cut, scale) {
   }, 'transitionMarker');
   marker.type = 'button';
   marker.dataset.cut = cut.right.id;
+  marker.dataset.effectTargetKind = cut.kind === 'audio' ? 'audioCross' : 'videoCut';
   marker.style.left = cut.right.start * scale + 'px';
   const title = cut.effect ? 'Editar transición · ' + transitionTypes[cut.effect.type] :
     cut.kind === 'audio' ? 'Añadir fundido cruzado de audio' : 'Añadir transición';
@@ -295,6 +296,12 @@ function canUseSelectedEffect(accepts) {
 }
 function selectPaletteEffect(type) {
   selectedEffect = type;
+  const guide = $('effectTarget');
+  guide.hidden = !type;
+  $('effectTargetMessage').textContent = type ? effectDestination(type) : '';
+  const scroller = $('scroller');
+  if (type) scroller.dataset.effectGuide = Object.hasOwn(transitionTypes, type) && type !== 'audioCross' ? 'videoCut' : type;
+  else delete scroller.dataset.effectGuide;
   for (const button of paletteButtons) button.setAttribute('aria-pressed', button.dataset.effect === type);
 }
 selectPaletteEffect(null);

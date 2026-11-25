@@ -31,7 +31,7 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .empty b{font-size:15px}
 .empty .symbol{color:var(--accent);font-size:25px}
 .over{outline:2px solid var(--accent);outline-offset:-2px}
-.asset{display:grid;grid-template-columns:1fr auto;gap:5px 8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)}
+.asset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px 8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)}
 .assetTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;background:none;padding:3px 4px;font-weight:650}
 .assetInfo{grid-column:1/-1;padding-left:4px;font-size:12px;color:var(--muted)}
 .badge{color:var(--accent)}
@@ -177,24 +177,6 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .audioFadeBand{position:absolute;bottom:0;height:6px;z-index:2;pointer-events:none}
 .audioFadeBand.in{background:linear-gradient(to right,transparent,#a7c8ff)}
 .audioFadeBand.out{background:linear-gradient(to left,transparent,#a7c8ff)}
-
-.editorTools{align-self:stretch;display:flex;flex-direction:column}
-.editorTools .panelhead{padding-block:8px;gap:5px 8px}
-.editorTools .panelhead button{font-size:12px}
-.toolsContext{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.toolTabs{display:flex;flex-wrap:wrap;gap:5px;padding:8px 10px;border-bottom:1px solid var(--line)}
-.toolTabs button{font-size:13px;padding:.32rem .52rem}
-.toolTabs [aria-selected=true]{background:#2b4431;color:var(--accent);border-color:var(--accent)}
-.toolBody{padding:10px 12px;display:grid;gap:8px;align-content:start}
-.toolBody button,.toolBody select{font-size:13px}
-.toolBody button{padding:.35rem .6rem}
-.toolBody select{max-width:100%}
-@media(min-width:1100px){
-  .work:has(.editorTools:not([hidden])){grid-template-columns:minmax(220px,1fr) minmax(0,2fr) minmax(270px,1.15fr)}
-}
-@media(min-width:761px) and (max-width:1099px){
-  .editorTools{grid-column:1/-1}
-}
 
 .clip.generatedClip{background:#443553;border-color:#997db0}
 .clip.generatedClip[aria-pressed=true]{background:#604476;border-color:#e0b4fc;box-shadow:inset 0 0 0 1px #e0b4fc}

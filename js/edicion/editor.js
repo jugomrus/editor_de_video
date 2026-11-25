@@ -192,9 +192,25 @@ function renderLibrary() {
         event.dataTransfer.effectAllowed = 'copy';
       });
     }
-    card.append(title, add, info);
+    const remove = makeButton('Quitar', () => removeLibraryAsset(asset), 'assetRemove');
+    remove.title = 'Quitar «' + asset.name + '» de la biblioteca';
+    remove.setAttribute('aria-label', remove.title);
+    remove.disabled = busy;
+    card.append(title, add, remove, info);
     library.append(card);
   }
+}
+function removeLibraryAsset(asset) {
+  const index = state.assets.indexOf(asset);
+  if (busy || index < 0) return;
+  const ids = clipSelection(state.clips.filter(clip => clip.asset === asset.id));
+  const use = ids.size === 1 ? 'el clip' : 'los ' + ids.size + ' clips';
+  if (ids.size && !confirm('¿Quitar «' + asset.name + '» de la biblioteca y retirar ' + use +
+      ' del montaje? Puedes deshacerlo.')) return;
+  recordEdit({ asset, index, restore: true });
+  for (const key of ids) state.selection.delete(key);
+  state.assets.splice(index, 1);
+  editClips(state.clips.filter(clip => !ids.has(clip.id)), 'Archivo retirado de la biblioteca. Puedes deshacerlo.');
 }
 function insertClip(assetId, track, start) {
   const asset = assetOf(assetId);
@@ -361,6 +377,10 @@ function copyClips(clips, cut = false, anchor = state.active) {
 }
 function pasteClips(track = state.active) {
   if (!clipboard.length) { notice('Copia o corta algún clip primero.'); return; }
+  if (clipboard.some(clip => !assetOf(clip.asset))) {
+    notice('Algún archivo copiado se ha quitado de la biblioteca. Deshaz su eliminación para pegar los clips.');
+    return;
+  }
   const anchorKind = clipboard.find(clip => clip.track === 0).kind;
   const links = new Map(), proposed = [], partners = [];
   for (const { kind, ...clip } of clipboard) {

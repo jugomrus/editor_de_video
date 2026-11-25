@@ -1,89 +1,76 @@
 'use strict';
 
 const toolsPanel = $('editorTools');
-const toolsToggle = $('toggleTools');
-const toolsTabs = [...toolsPanel.querySelectorAll('[role=tab]')];
+const toolsMenus = $('toolMenus');
+const toolButtons = [...toolsMenus.querySelectorAll('button')];
 const clipZoomControl = $('cameraZoom').parentElement;
-let toolsTab = toolsTabs[0];
-let toolsContext;
+let openTool;
 
-function showToolsTab(tab) {
-  if (tab === toolsTab) return;
-  const oldPanel = $(toolsTab.getAttribute('aria-controls'));
-  const moveFocus = toolsTab === document.activeElement || oldPanel.contains(document.activeElement);
-  if (oldPanel.querySelector('[data-effect]')) cancelPaletteEffect();
-
-  toolsTab.setAttribute('aria-selected', 'false');
-  toolsTab.tabIndex = -1;
-  oldPanel.hidden = true;
-
-  toolsTab = tab;
-  toolsTab.setAttribute('aria-selected', 'true');
-  toolsTab.tabIndex = 0;
-  $(toolsTab.getAttribute('aria-controls')).hidden = false;
-  if (tab.id === 'tab-image') $('imageZoomSlot').append(clipZoomControl);
-  if (tab.id === 'tab-animation') $('animationZoomSlot').append(clipZoomControl);
-  if (moveFocus) toolsTab.focus({ preventScroll: true });
+function placeTool() {
+  if (!openTool) return;
+  const { button, panel } = openTool;
+  const rect = button.getBoundingClientRect();
+  panel.style.left = Math.max(8, Math.min(rect.left, innerWidth - panel.offsetWidth - 8)) + 'px';
+  panel.style.top = Math.max(8, Math.min(rect.bottom + 5, innerHeight - panel.offsetHeight - 8)) + 'px';
 }
+
+function closeTool(restoreFocus = false) {
+  if (!openTool) return;
+  const { button, panel } = openTool;
+  openTool = undefined;
+  button.setAttribute('aria-expanded', 'false');
+  panel.hidePopover();
+  if (restoreFocus) button.focus({ preventScroll: true });
+}
+
+for (const button of toolButtons) {
+  const panel = $(button.getAttribute('aria-controls'));
+  button.onclick = () => {
+    if (openTool?.button === button) { closeTool(true); return; }
+    closeTool();
+    if (button.id === 'tab-image') $('imageZoomSlot').append(clipZoomControl);
+    if (button.id === 'tab-animation') $('animationZoomSlot').append(clipZoomControl);
+    panel.showPopover();
+    button.setAttribute('aria-expanded', 'true');
+    openTool = { button, panel };
+    placeTool();
+    panel.querySelector('button:enabled,input:enabled,select:enabled,summary')?.focus({ preventScroll: true });
+  };
+}
+
+document.addEventListener('pointerdown', event => {
+  if (!toolsMenus.contains(event.target) && !openTool?.panel.contains(event.target)) closeTool();
+});
+document.addEventListener('focusin', event => {
+  if (!toolsMenus.contains(event.target) && !openTool?.panel.contains(event.target)) closeTool();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if (openTool) { event.preventDefault(); closeTool(true); }
+  else if (selectedEffect) { event.preventDefault(); cancelPaletteEffect(); }
+});
+addEventListener('resize', placeTool);
+addEventListener('scroll', placeTool);
 
 function updateToolsContext(clips) {
-  const first = clips[0];
-  const linkedPair = clips.length === 2 && first.linkId && first.linkId === clips[1].linkId;
-  const single = clips.length === 1 || linkedPair;
-  const active = single ? clips.find(clip => clip.track === state.active) ?? first : null;
-  const next = active ? (active.text ? 'text' : kindOf(active) === 'audio' ? 'audio' : 'image') : first ? 'multiple' : 'empty';
-  const label = single ? clipDisplayName(first) + (linkedPair ? ' · Audio vinculado' : '') :
-    first ? clips.length + ' clips seleccionados' : 'Sin clips seleccionados';
-  $('editText').disabled = !active?.text || busy;
-  const description = $('toolsContext');
-  if (description.textContent !== label) {
-    description.textContent = label;
-    description.title = label;
-  }
-
-  if (next === toolsContext) return;
-  toolsContext = next;
-  const tab = active ? next : 'montage';
-  if (!selectedEffect && !draggedEffect) showToolsTab($('tab-' + tab));
+  const text = clips.filter(clip => clip.text);
+  $('editText').disabled = text.length !== 1 || clips.length !== 1 || busy;
+  $('editShapeFromTools').disabled = busy || clips.length !== 1 || !clips[0].shape;
+  $('openRemoveEffects').disabled = busy || !effectsOnClips(clips).length;
 }
 
-function setToolsOpen(open) {
-  toolsPanel.hidden = !open;
-  toolsToggle.setAttribute('aria-expanded', String(open));
-  if (open) {
-    toolsTab.focus({ preventScroll: true });
-    toolsPanel.scrollIntoView({ block: 'nearest' });
-  } else {
-    cancelPaletteEffect();
-    toolsToggle.focus();
-  }
-  renderTimeline();
-  syncPreview();
-}
-
-toolsToggle.onclick = () => setToolsOpen(toolsPanel.hidden);
-$('closeTools').onclick = () => setToolsOpen(false);
-for (const tab of toolsTabs) tab.onclick = () => showToolsTab(tab);
-
-toolsPanel.querySelector('[role=tablist]').addEventListener('keydown', event => {
-  const index = toolsTabs.indexOf(event.target);
-  if (index < 0) return;
-  const last = toolsTabs.length - 1;
-  const next = {
-    ArrowLeft: index === 0 ? last : index - 1,
-    ArrowRight: index === last ? 0 : index + 1,
-    Home: 0,
-    End: last,
-  }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  showToolsTab(toolsTabs[next]);
-});
-
-toolsPanel.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || event.defaultPrevented) return;
-  event.preventDefault();
-  setToolsOpen(false);
+$('editShapeFromTools').onclick = () => {
+  const clip = selectedClips()[0];
+  if (clip?.shape) openShapeEditor(clip);
+};
+$('cancelEffectTarget').onclick = () => cancelPaletteEffect();
+toolsPanel.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.effect && selectedEffect) {
+    closeTool(true);
+    $('effectTarget').scrollIntoView({ block: 'nearest' });
+  } else if (document.querySelector('dialog[open]')) closeTool();
 });
 
 const formatSettings = $('previewSettings');
