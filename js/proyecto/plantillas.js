@@ -161,16 +161,40 @@ function addTemplateBadge(button, clip) {
   button.title += ' · Campos: ' + names.join(', ');
 }
 
+let templateColumns = [];
+function refreshTemplateColumns(headers = templateColumns) {
+  templateColumns = headers;
+  const names = new Set([...templateFields(projectContents()).keys(), ...templateColumns.filter(validTemplateField)]);
+  $('templateColumns').replaceChildren(...[...names].map(name => new Option(name)));
+}
+
+const mediaFieldDialog = $('mediaFieldDialog');
+const mediaFieldForm = $('mediaFieldForm');
+let editingMediaField;
 $('setMediaField').onclick = () => {
   const clip = selectedPresetClip();
   if (!clip || busy || !['video', 'image'].includes(assetOf(clip.asset)?.kind)) return;
-  const answer = prompt('Campo que contiene el nombre del archivo. Déjalo vacío para quitar el campo.', clip.field ?? '');
-  if (answer === null) return;
-  const field = answer.trim();
-  if (field && !validTemplateField(field)) { notice('Usa de 1 a 40 letras, cifras, espacios o guiones bajos.'); return; }
-  if ((clip.field ?? '') === field) return;
-  recordEdit();
-  if (field) clip.field = field;
-  else delete clip.field;
-  render();
+  pause();
+  editingMediaField = clip;
+  refreshTemplateColumns();
+  mediaFieldForm.elements.namedItem('field').value = clip.field ?? '';
+  $('mediaFieldStatus').textContent = '';
+  mediaFieldDialog.showModal();
 };
+mediaFieldForm.onsubmit = event => {
+  event.preventDefault();
+  const field = mediaFieldForm.elements.namedItem('field').value.trim();
+  if (field && !validTemplateField(field)) {
+    $('mediaFieldStatus').textContent = 'Usa de 1 a 40 letras, cifras, espacios o guiones bajos.';
+    return;
+  }
+  const clip = editingMediaField;
+  if ((clip.field ?? '') !== field) {
+    recordEdit();
+    if (field) clip.field = field;
+    else delete clip.field;
+    render();
+  }
+  mediaFieldDialog.close();
+};
+$('cancelMediaField').onclick = () => mediaFieldDialog.close();

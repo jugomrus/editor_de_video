@@ -1,0 +1,52 @@
+.editorDialog{width:min(560px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:clamp(12px,3vw,20px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);box-shadow:0 20px 70px #0008}
+.editorDialog.wideDialog{width:min(920px,calc(100% - 28px))}
+.editorDialog::backdrop{background:#080e0bc4}
+.editorDialog form,.dialogStack,.sampleColumn{display:grid;gap:12px;align-content:start;min-width:0}
+.editorDialog h2,.editorDialog p{margin:0}
+.editorDialog p[role=status]:empty{display:none}
+.editorDialog .actions{min-width:0}
+.editorDialog > .actions:not([hidden]){margin-top:12px}
+.editorDialog label,.editorDialog select,.editorDialog textarea,.editorDialog input{min-width:0}
+.editorDialog :is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select){max-width:100%;width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem}
+.editorDialog :is(input,select):disabled{opacity:.55}
+.editorDialog input[type=color]{width:3rem;height:2.1rem;padding:3px;cursor:pointer}
+.editorDialog textarea{resize:vertical}
+#textForm textarea{min-height:85px}
+.dialogGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sampleColumn{position:sticky;top:0;align-self:start}
+.sampleColumn canvas{margin:0;width:100%;border:1px solid var(--line);border-radius:8px;background:#101512}
+.fieldInsert{border:1px solid var(--line);border-radius:8px;padding:8px}
+.fieldInsert[open] summary{margin-bottom:8px}
+.colorEditor{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:13px}
+.colorEditor .actions{gap:4px}
+.colorEditor small,.filePicker span{overflow-wrap:anywhere;min-width:0}
+.rowEditor .rowScroll{overflow:auto;max-height:33vh;margin-bottom:8px}
+.rowEditor table{width:100%;border-spacing:0 3px;table-layout:fixed}
+.rowEditor th{text-align:left;font-size:13px;color:var(--muted)}
+.rowEditor td{padding-right:5px;vertical-align:middle}
+.rowEditor :is(th,td):last-child{width:2.4rem;padding:0}
+.rowEditor td button{width:100%;padding:.3rem}
+.rowEditor .subtitleTimeColumn{width:clamp(68px,17%,130px)}
+.rowEditor tr.currentRow td{background:#2e4436}
+.rowEditor tr[data-subtitle-row]{cursor:pointer}
+.rowEditor textarea{display:block;min-height:2.15rem}
+.wizardSteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0;list-style-position:inside}
+.wizardSteps li{border-bottom:2px solid var(--line);padding:4px 3px;font-size:13px;color:var(--muted)}
+.wizardSteps [aria-current=step]{border-color:var(--accent);color:var(--text);font-weight:700}
+#batchStatus:not(:empty){margin-top:12px}
+#batchDownload{color:var(--accent)}
+.editorMenu{position:fixed;inset:auto;margin:0;min-width:min(15rem,calc(100vw - 16px));max-width:calc(100vw - 16px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);box-shadow:0 10px 30px #0009}
+.editorMenu:popover-open{display:grid;gap:4px}
+.editorMenu button{text-align:left}
+.animationSection{margin-bottom:10px;min-width:0}
+.animationHeading{justify-content:space-between}
+#presetControls .actions{margin:8px 0}
+#presetControls label{display:grid;gap:3px;flex:1;min-width:65px;font-size:12px;color:var(--muted)}
+#presetControls :is(input,select){min-width:0;width:100%;padding:5px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.animationGallery summary,.fieldInsert summary{cursor:pointer}
+.animationTabs{margin-bottom:8px}
+.animationTabs [aria-selected=true]{border-color:var(--accent);color:var(--accent)}
+.animationTiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:6px}
+.animationTiles button{display:grid;justify-items:center;align-content:start;gap:3px;padding:5px 3px;font-size:11px;line-height:1.2;text-align:center}
+.animationTiles canvas{width:100%;max-width:100px;height:auto;background:#101512;border-radius:4px}
+@media(max-width:700px){.sampleColumn{position:static}.sampleColumn canvas{max-height:24vh}}

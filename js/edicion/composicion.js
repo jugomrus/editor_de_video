@@ -94,7 +94,14 @@ function updateCompositionGeometry() {
     const asset = assetOf(clip.asset);
     const source = hasVideoDimensions(asset) ? asset : layer.media;
     const { width, height } = compositionSize;
-    const { visual, surface, rect } = visualLayerAt(clip, source, width, height, compositionFit, state.time, draft);
+    let { visual, surface, rect } = visualLayerAt(clip, source, width, height, compositionFit, state.time, draft);
+    if (!playing && state.selection.has(clip.id) && clip.animIn && state.time - clip.start < 1 / outputFrameRate &&
+        (visual.opacity <= 0.01 || visual.reveal <= 0.01 || visual.grow <= 0.01)) {
+      // La ayuda de edición se dibuja solo en la vista previa detenida.
+      const still = { ...clip, animIn: undefined, animOut: undefined, textAnim: undefined };
+      ({ visual, surface, rect } = visualLayerAt(still, source, width, height, compositionFit, state.time, draft));
+      visual.opacity *= 0.45;
+    }
     layer.media.style.opacity = visual.opacity;
     layer.media.style.filter = visualBlur(visual, bounds.width, bounds.height);
     layer.media.style.clipPath = visual.reveal < 1 ? 'inset(0 ' + (1 - visual.reveal) * 100 + '% 0 0)' : '';

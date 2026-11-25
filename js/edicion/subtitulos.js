@@ -98,24 +98,37 @@ async function importSubtitleFile(file, start = state.time) {
     { start, length: Math.max(...cues.map(cue => cue.end)), transform: { ...defaultTransform, y: 0.82 } });
 }
 
-function subtitleStamp(seconds) {
-  const ms = Math.round(seconds * 1000);
-  const pad = (n, size = 2) => String(n).padStart(size, '0');
-  return pad(Math.floor(ms / 3600000)) + ':' + pad(Math.floor(ms / 60000) % 60) + ':' +
-    pad(Math.floor(ms / 1000) % 60) + ',' + pad(ms % 1000, 3);
-}
-
 const subtitleDialog = $('subtitleDialog'), subtitleForm = $('subtitleForm');
 const subtitleInput = name => subtitleForm.elements.namedItem(name);
+const cueSeconds = input => /^\d+(?:[.,]\d{1,3})?$/.test(input.trim()) ? Number(input.replace(',', '.')) : NaN;
 let editingSubtitles;
+const subtitleRows = rowEditor($('subtitleRows'), [
+  { label: 'Inicio (s)', decimal: true, className: 'subtitleTimeColumn' },
+  { label: 'Fin (s)', decimal: true, className: 'subtitleTimeColumn' },
+  { label: 'Texto', multiline: true, maxLength: 1500 },
+], {
+  label: 'Frases de subtítulos', max: 20000, pageSize: 100, addLabel: 'Añadir frase', removeLabel: 'Quitar frase',
+  newRow(rows) {
+    const end = cueSeconds(rows.at(-1)?.[1] ?? '');
+    const start = Number.isFinite(end) && end < maxAssetLength ? end : editingSubtitles.offset;
+    return [start, Math.min(maxAssetLength, start + 2), ''];
+  },
+  select([start]) {
+    const time = cueSeconds(start);
+    if (!Number.isFinite(time) || time > maxAssetLength) return;
+    const clip = editingSubtitles;
+    seek(Math.max(clip.start, clipTimelineTime(clip, time)));
+  },
+});
+
 function openSubtitleEditor(clip) {
   if (busy) return;
   pause();
   syncPreview();
   editingSubtitles = clip;
   const { cues, style, mode, maxLines, highlight } = clip.subtitles;
-  const values = { mode, maxLines, highlight, size: style.size, color: style.color, background: style.background,
-    cues: cues.map((cue, i) => (i + 1) + '\n' + subtitleStamp(cue.start) + ' --> ' + subtitleStamp(cue.end) + '\n' + cue.text).join('\n\n') };
+  const values = { mode, maxLines, highlight, size: style.size, color: style.color, background: style.background };
+  subtitleRows.set(cues.map(({ start, end, text }) => [start, end, text]));
   for (const [name, value] of Object.entries(values)) {
     const input = subtitleInput(name);
     if (input.type === 'checkbox') input.checked = value;
@@ -128,14 +141,29 @@ function openSubtitleEditor(clip) {
 subtitleForm.onsubmit = event => {
   event.preventDefault();
   try {
-    const cues = parseSrt(subtitleInput('cues').value);
+    const cues = subtitleRows.read().map(([from, to, value], index) => {
+      const start = cueSeconds(from), end = cueSeconds(to), text = value.trim();
+      if (!(start >= 0 && end > start && end <= maxAssetLength) || !text) {
+        throw new Error('Revisa el inicio, el fin o el texto de la fila ' + (index + 1) + '.');
+      }
+      return { start, end, text };
+    }).sort((a, b) => a.start - b.start);
+    if (!cues.length) throw new Error('Añade al menos una frase.');
     const style = { ...editingSubtitles.subtitles.style, size: subtitleInput('size').valueAsNumber,
       color: subtitleInput('color').value, background: subtitleInput('background').checked };
     const subtitles = { cues, style, mode: subtitleInput('mode').value, maxLines: subtitleInput('maxLines').valueAsNumber,
       highlight: subtitleInput('highlight').value };
     if (!validClipSubtitles(subtitles, projectTextFonts)) throw new Error('Revisa los valores de estilo.');
+    const clip = editingSubtitles;
+    const lastEnd = Math.max(...cues.map(cue => cue.end));
+    const previousEnd = Math.max(...clip.subtitles.cues.map(cue => cue.end));
+    const length = lastEnd > previousEnd ? Math.max(clip.length, (lastEnd - clip.offset) / clipRate(clip)) : clip.length;
+    if (length > clip.length && !canPlace([{ ...clip, length }], new Set([clip.id]))) {
+      throw new Error('La última frase necesita más espacio en esta pista. Acorta su tiempo o libera espacio después del clip.');
+    }
     recordEdit();
-    editingSubtitles.subtitles = subtitles;
+    clip.length = length;
+    clip.subtitles = subtitles;
     render();
     subtitleDialog.close();
   } catch (error) { $('subtitleStatus').textContent = error.message; }

@@ -41,7 +41,7 @@ async function scanMediaFolder(folder, missing) {
 }
 
 function chooseMediaMatch(asset, matches) {
-  const dialog = element('dialog');
+  const dialog = element('dialog', 'editorDialog');
   dialog.setAttribute('aria-label', 'Elegir archivo para vincular');
   const options = element('select');
   options.setAttribute('aria-label', 'Archivos coincidentes');

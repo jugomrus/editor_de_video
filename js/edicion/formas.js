@@ -74,6 +74,8 @@ const shapeForm = $('shapeForm'), shapeDialog = $('shapeDialog');
 let editingShape, selectedShapePreset;
 const shapeInput = name => shapeForm.elements.namedItem(name);
 
+const shapeColors = colorEditor($('shapeColors'), 'Colores del relleno', '#0b5394', drawShapeSample);
+
 function fillShapeForm() {
   const type = shapeInput('type'), kind = shapeInput('kind');
   type.append(...Object.entries(shapeTypes).map(([key, label]) => new Option(label, key)));
@@ -81,22 +83,29 @@ function fillShapeForm() {
   const controls = $('shapeNumbers');
   for (const [key, label] of Object.entries({
     width: 'Ancho (%)', height: 'Alto (%)', radius: 'Radio de esquinas (px)', stroke: 'Grosor del contorno (px)',
-    opacity: 'Opacidad (%)', progress: 'Progreso (%)', angle: 'Ángulo (°)',
+    opacity: 'Opacidad (%)', progress: 'Porción visible (%)', angle: 'Ángulo (°)',
   })) {
     const [min, max] = shapeRanges[key] ?? [0, 360];
     const caption = element('label', 'exportFormat', label);
     const input = element('input');
     Object.assign(input, { name: key, type: 'number', min, max, step: 'any', required: true });
     caption.append(input);
+    if (key === 'progress') input.setAttribute('aria-describedby', 'shapeProgressHint');
     controls.append(caption);
   }
 }
 
 function formShape() {
   const shape = { type: shapeInput('type').value, strokeColor: shapeInput('strokeColor').value };
-  for (const key of Object.keys(shapeRanges)) shape[key] = shapeInput(key).valueAsNumber;
-  shape.fill = { kind: shapeInput('kind').value, angle: shapeInput('angle').valueAsNumber,
-    colors: shapeInput('colors').value.split(/[,;\n]/).map(value => value.trim()).filter(Boolean) };
+  for (const key of Object.keys(shapeRanges)) {
+    const input = shapeInput(key);
+    const [min, max] = shapeRanges[key];
+    const value = input.valueAsNumber;
+    shape[key] = input.disabled && !(value >= min && value <= max) ? defaultShape[key] : value;
+  }
+  const angle = shapeInput('angle');
+  shape.fill = { kind: shapeInput('kind').value, angle: angle.disabled && !(angle.valueAsNumber >= 0 && angle.valueAsNumber <= 360) ? defaultShape.fill.angle : angle.valueAsNumber,
+    colors: shapeColors.read() };
   return shape;
 }
 
@@ -110,13 +119,26 @@ function openShapeEditor(clip = null, preset = 'rect') {
   for (const key of ['type', 'strokeColor', ...Object.keys(shapeRanges)]) shapeInput(key).value = shape[key];
   shapeInput('kind').value = shape.fill.kind;
   shapeInput('angle').value = shape.fill.angle;
-  shapeInput('colors').value = shape.fill.colors.join(', ');
+  shapeColors.set(shape.fill.colors);
   $('shapeStatus').textContent = '';
   shapeDialog.showModal();
   drawShapeSample();
 }
 
 function drawShapeSample() {
+  const type = shapeInput('type').value, kind = shapeInput('kind').value;
+  const hasStroke = type === 'line' || shapeInput('stroke').valueAsNumber > 0;
+  const gradient = ['linear', 'radial'].includes(kind);
+  shapeColors.limits(gradient ? 2 : 1, gradient ? 4 : 1);
+  $('shapeColors').hidden = type === 'line' || kind === 'none';
+  const fields = { kind: type !== 'line', angle: type !== 'line' && kind === 'linear',
+    radius: type === 'rect', width: type !== 'fullFrame', height: !['fullFrame', 'line'].includes(type),
+    strokeColor: hasStroke };
+  for (const [name, visible] of Object.entries(fields)) {
+    const input = shapeInput(name);
+    input.disabled = !visible;
+    input.closest('label').hidden = !visible;
+  }
   const shape = formShape();
   const { width, height } = compositionSize;
   const sample = $('shapeSample');
@@ -140,15 +162,18 @@ shapeForm.onsubmit = event => {
     recordEdit();
     editingShape.shape = shape;
     render();
-  } else addGeneratedClip(shapeAsset, 'shape', shape, {
-    ...(selectedShapePreset === 'progress' ? { animIn: { type: 'grow', duration: 0.6, ease: 'smooth' } } : {}),
-  });
+  } else {
+    const animIn = selectedShapePreset === 'progress' ? { type: 'grow', duration: 0.6, ease: 'smooth' } : undefined;
+    if (!addGeneratedClip(shapeAsset, 'shape', shape, animIn ? { animIn } : {})) {
+      $('shapeStatus').textContent = 'Mueve el cursor a un punto anterior para añadir la forma.';
+      return;
+    }
+  }
   shapeDialog.close();
 };
 $('cancelShape').onclick = () => shapeDialog.close();
 $('shapeMenu').onclick = event => {
-  const preset = event.target.dataset.shape;
+  const preset = event.target.closest('[data-shape]')?.dataset.shape;
   if (!preset) return;
-  $('shapeMenu').open = false;
   openShapeEditor(null, preset);
 };

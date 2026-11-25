@@ -147,7 +147,7 @@ function updateCameraControls(clip, transform) {
   const enabled = Boolean(clip) && !playing && !busy;
   const key = enabled && cameraKeyAt(clip, state.time);
   cameraZoom.disabled = !enabled;
-  updateCameraVisualControls(enabled, key, transform);
+  updateCameraVisualControls(enabled, key, transform, clip?.cameraKeys?.length);
   updatePresetControls(clip, enabled);
   addCameraKey.disabled = !enabled || Boolean(key);
   removeCameraKey.disabled = !key;

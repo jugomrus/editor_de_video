@@ -1,7 +1,11 @@
 'use strict';
 
 const batchDialog = $('batchDialog');
-let batchInput, batchOriginal, batchController, batchUrl;
+let batchInput, batchOriginal, batchController, batchUrl, choosingBatchFolder;
+let batchStep = 0;
+const showBatchFileName = filePicker($('batchFile'));
+const batchPanels = [...batchDialog.querySelectorAll('[data-batch-step]')];
+const batchSteps = [...batchDialog.querySelectorAll('.wizardSteps li')];
 const batchMappings = new Map();
 const batchAssets = new Map();
 
@@ -107,6 +111,12 @@ function showBatchMappings(fields, input) {
     select.append(new Option('Sin asignar', ''), ...input.header.flatMap((name, index) => name ? [new Option(name, index)] : []));
     const match = input.header.findIndex(name => name.toLocaleLowerCase('es') === field.toLocaleLowerCase('es'));
     select.value = match < 0 ? '' : String(match);
+    select.onchange = () => {
+      restoreBatchPreview();
+      $('batchSample').hidden = true;
+      $('batchStatus').textContent = '';
+      lockBatch(false);
+    };
     label.append(select);
     container.append(label);
     batchMappings.set(field, select);
@@ -127,12 +137,43 @@ function showBatchRows(input) {
   });
 }
 
+function missingBatchFields() {
+  return [...batchMappings].filter(([, select]) => !select.value).map(([name]) => name);
+}
+
 function lockBatch(locked) {
   $('batchFile').disabled = $('batchFormat').disabled = $('batchPattern').disabled = locked;
+  $('batchFile').closest('.filePicker').querySelector('button').disabled = locked;
   for (const select of batchMappings.values()) select.disabled = locked;
-  for (const button of $('batchRows').querySelectorAll('button')) button.disabled = locked;
-  $('runBatch').disabled = locked || !batchInput;
-  $('closeBatch').textContent = locked ? 'Cancelar' : 'Cerrar';
+  const missing = missingBatchFields();
+  for (const button of $('batchRows').querySelectorAll('button')) button.disabled = locked || missing.length > 0;
+  $('batchBack').disabled = locked;
+  $('batchNext').disabled = locked || !batchInput || (batchStep === 1 && missing.length > 0);
+  $('runBatch').disabled = locked || !batchInput || batchStep !== 2;
+  $('closeBatch').textContent = batchController ? 'Cancelar' : 'Cerrar';
+  $('closeBatch').disabled = Boolean(choosingBatchFolder);
+  if (batchStep === 1) {
+    $('batchColumnsHint').textContent = missing.length ? 'Asigna una columna a cada campo pendiente: ' + missing.join(', ') + '.' :
+      'Comprueba las columnas y abre una fila de muestra para revisar sus valores antes de continuar.';
+  }
+}
+
+function showBatchStep(step) {
+  batchStep = step;
+  batchPanels.forEach((panel, index) => {
+    panel.hidden = index !== step;
+    if (index === step) batchSteps[index].setAttribute('aria-current', 'step');
+    else batchSteps[index].removeAttribute('aria-current');
+  });
+  $('batchBack').hidden = step === 0;
+  $('batchNext').hidden = step === 2;
+  $('runBatch').hidden = step !== 2;
+  $('batchStatus').textContent = '';
+  if (step === 2) {
+    const count = batchInput.rows.length;
+    $('batchSummary').textContent = count === 1 ? 'Se generará un vídeo.' : 'Se generarán ' + count + ' vídeos, uno por fila.';
+  }
+  lockBatch(false);
 }
 
 function clearBatchDownload() {
@@ -190,7 +231,7 @@ async function previewBatchRow(index) {
     const details = values.length ? ' Valores numéricos interpretados: ' + values.join(' · ') + '.' : '';
     $('batchStatus').textContent = 'Vista previa de la fila ' + (index + 1) + '.' + details;
   } catch (error) { $('batchStatus').textContent = error.message; }
-  finally { batchController = undefined; lockBatch(false); }
+  finally { restoreBatchPreview(); batchController = undefined; lockBatch(false); }
 }
 
 async function renderBatch(folder) {
@@ -287,8 +328,9 @@ $('openBatch').onclick = () => {
   $('batchSample').hidden = true;
   for (const key of ['batchMappings', 'batchRows']) $(key).replaceChildren();
   $('batchFile').value = '';
+  showBatchFileName();
   batchInput = undefined;
-  lockBatch(false);
+  showBatchStep(0);
   batchDialog.showModal();
 };
 $('batchFile').onchange = async event => {
@@ -298,28 +340,51 @@ $('batchFile').onchange = async event => {
   $('batchErrors').textContent = '';
   $('batchRows').replaceChildren();
   $('batchMappings').replaceChildren();
+  batchMappings.clear();
   batchInput = undefined;
-  if (!event.target.files[0]) { lockBatch(false); return; }
+  showBatchStep(0);
   const file = event.target.files[0];
+  if (!file) return;
+  $('batchStatus').textContent = 'Leyendo el archivo…';
   try {
     const data = await readRows(file);
     if (!batchDialog.open || event.target.files[0] !== file) return;
     batchInput = data;
     showBatchMappings(templateFields(projectContents()), data);
     showBatchRows(data);
+    refreshTemplateColumns(data.header);
     $('batchStatus').textContent = data.rows.length + ' filas disponibles.';
-  } catch (error) { $('batchStatus').textContent = error.message; }
+  } catch (error) {
+    if (!batchDialog.open || event.target.files[0] !== file) return;
+    $('batchStatus').textContent = error.message;
+  }
   lockBatch(false);
 };
+$('batchBack').onclick = () => {
+  if (batchController || choosingBatchFolder || batchStep === 0) return;
+  clearBatchDownload();
+  $('batchErrors').textContent = '';
+  showBatchStep(batchStep - 1);
+};
+$('batchNext').onclick = () => {
+  if (!batchInput || batchController || choosingBatchFolder || batchStep === 2 ||
+      (batchStep === 1 && missingBatchFields().length)) return;
+  showBatchStep(batchStep + 1);
+  batchPanels[batchStep].querySelector('select,input,button')?.focus();
+};
 $('runBatch').onclick = async () => {
-  if (!batchInput || batchController) return;
+  if (!batchInput || batchController || choosingBatchFolder || batchStep !== 2 || missingBatchFields().length) return;
   let folder;
   if (typeof window.showDirectoryPicker === 'function') {
-    $('runBatch').disabled = true;
+    choosingBatchFolder = true;
+    lockBatch(true);
     try { folder = await window.showDirectoryPicker({ id: 'editor-videos-generados', mode: 'readwrite' }); }
     catch (error) {
-      if (error.name === 'AbortError') { lockBatch(false); return; }
+      if (error.name === 'AbortError') return;
       // Los contextos que no permiten elegir carpeta pueden descargar un ZIP.
+    } finally {
+      choosingBatchFolder = false;
+      lockBatch(false);
     }
     if (!batchDialog.open || !batchInput) return;
   }

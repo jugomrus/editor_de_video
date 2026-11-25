@@ -4,7 +4,7 @@ const textDialog = $('textDialog');
 const textForm = $('textForm');
 const textFields = textForm.elements;
 const fontField = textFields.namedItem('family');
-let editingTextClip, loadingTextFont = false;
+let editingTextClip, loadingTextFont = false, textSampleFrame;
 
 function formTextStyle() {
   const text = {};
@@ -19,7 +19,8 @@ function formTextStyle() {
   return text;
 }
 
-function drawTextSample() {
+function drawTextSample(elapsed = Infinity) {
+  if (elapsed === Infinity) cancelAnimationFrame(textSampleFrame);
   const text = formTextStyle();
   const family = text.family;
   fontField.style.fontFamily = textFontCss(family);
@@ -27,6 +28,7 @@ function drawTextSample() {
   const pending = bundledTextFonts.has(bundled) && !loadedBundledTextFonts.has(bundled);
   $('applyText').disabled = loadingTextFont || pending;
   if (pending) {
+    $('playTextSample').disabled = true;
     loadBundledTextFont(family).then(() => {
       if (textDialog.open && formTextStyle().family === family) drawTextSample();
     }).catch(() => {
@@ -40,8 +42,12 @@ function drawTextSample() {
   const { width, height } = compositionSize;
   sample.width = Math.max(1, Math.round(720 * Math.min(1, width / height)));
   sample.height = Math.max(1, Math.round(720 * Math.min(1, height / width)));
-  if (!validClipText(text, projectTextFonts)) return;
-  const surface = textSurface(text, width, height);
+  const animation = formTextAnimation();
+  const preview = validTextAnim(animation) ? animation : undefined;
+  const valid = validClipText(text, projectTextFonts);
+  $('playTextSample').disabled = !valid || !preview || pending || loadingTextFont;
+  if (!valid) return;
+  const surface = textSurface(text, width, height, preview, elapsed);
   const transform = editingTextClip && compositionTransformAt(editingTextClip, state.time);
   const rect = textCompositionRect(sample.width, sample.height, surface, transform || defaultTransform);
   const context = sample.getContext('2d');
@@ -67,6 +73,10 @@ function openTextEditor(clip = null) {
     else field.value = value;
   }
   loadTextAnimationForm(clip?.textAnim);
+  $('textTemplateField').value = '';
+  $('textTemplateTarget').value = 'value';
+  $('textTemplateField').closest('details').open = false;
+  refreshTemplateColumns();
   const font = projectTextFonts.get(style.family);
   if (font) fontField.value = importedFontLabel(font);
   $('textError').textContent = '';
@@ -181,6 +191,10 @@ function validTextAnim(anim) {
 function updateTextAnimationForm() {
   const type = textAnimationField('textAnimation').value;
   $('counterTextFields').hidden = type !== 'counter';
+  const target = $('textTemplateTarget');
+  for (const option of [...target.options].slice(1)) option.disabled = type !== 'counter';
+  if (type !== 'counter') target.value = 'value';
+  $('textDelayLabel').firstChild.textContent = type === 'lines' ? 'Retraso entre líneas (s) ' : 'Retraso entre palabras (s) ';
   textAnimationField('animDuration').disabled = textAnimationField('animEase').disabled = !type;
   textAnimationField('animStagger').disabled = !['words', 'lines'].includes(type);
   for (const key of ['animFrom', 'animTo', 'animDecimals']) textAnimationField(key).disabled = type !== 'counter';
@@ -199,7 +213,8 @@ function formTextAnimation() {
   const type = textAnimationField('textAnimation').value;
   if (!type) return undefined;
   const animation = { type, duration: textAnimationField('animDuration').valueAsNumber,
-    ease: textAnimationField('animEase').value, stagger: textAnimationField('animStagger').valueAsNumber };
+    ease: textAnimationField('animEase').value };
+  if (['words', 'lines'].includes(type)) animation.stagger = textAnimationField('animStagger').valueAsNumber;
   if (type === 'counter') {
     for (const [key, input] of [['from', 'animFrom'], ['to', 'animTo']]) {
       const value = textAnimationField(input).value.trim();
@@ -209,3 +224,46 @@ function formTextAnimation() {
   }
   return animation;
 }
+
+$('playTextSample').onclick = () => {
+  cancelAnimationFrame(textSampleFrame);
+  const animation = formTextAnimation();
+  if (!validTextAnim(animation)) return;
+  const length = editingTextClip?.length ?? defaultImageLength;
+  const start = performance.now();
+  function draw(now) {
+    const elapsed = Math.min(length, (now - start) / 1000);
+    drawTextSample(elapsed);
+    if (elapsed < length) textSampleFrame = requestAnimationFrame(draw);
+  }
+  textSampleFrame = requestAnimationFrame(draw);
+};
+textDialog.addEventListener('close', () => cancelAnimationFrame(textSampleFrame));
+
+$('insertTextField').onclick = () => {
+  const field = $('textTemplateField').value.trim();
+  if (!validTemplateField(field)) {
+    $('textError').textContent = 'Escribe de 1 a 40 letras, cifras, espacios o guiones bajos.';
+    $('textTemplateField').focus();
+    return;
+  }
+  const target = textFields.namedItem($('textTemplateTarget').value);
+  const token = '{{' + field + '}}';
+  if (target.name === 'value') {
+    if (target.value.length - (target.selectionEnd - target.selectionStart) + token.length > target.maxLength) {
+      $('textError').textContent = 'El texto admite hasta 1500 caracteres.';
+      return;
+    }
+    target.setRangeText(token, target.selectionStart, target.selectionEnd, 'end');
+  } else target.value = token;
+  $('textError').textContent = '';
+  target.focus();
+  drawTextSample();
+};
+
+$('textTemplateField').onkeydown = event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    $('insertTextField').click();
+  }
+};

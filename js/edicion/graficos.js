@@ -132,7 +132,14 @@ function drawChartPie(ctx, chart, data, width, height, progress, size) {
 
 const chartDialog = $('chartDialog'), chartForm = $('chartForm');
 const chartInput = name => chartForm.elements.namedItem(name);
-let editingChart;
+let editingChart, chartSampleFrame;
+const chartRows = rowEditor($('chartRows'), [
+  { label: 'Etiqueta', maxLength: 60 }, { label: 'Valor', maxLength: 80 },
+], { label: 'Datos del gráfico', max: 12, addLabel: 'Añadir fila', removeLabel: 'Quitar fila',
+  newRow: () => ['', ''], changed: refreshChartSample });
+const chartColors = colorEditor($('chartColors'), 'Colores', '#52c7ed', refreshChartSample);
+chartColors.limits(1, 6);
+const chartFileName = filePicker($('chartCsv'));
 chartInput('type').append(...Object.entries(chartTypes).map(([id, label]) => new Option(label, id)));
 
 function openChartEditor(clip = null) {
@@ -142,8 +149,11 @@ function openChartEditor(clip = null) {
   editingChart = clip;
   const chart = clip?.chart ?? defaultChart;
   const values = { type: chart.type, growDuration: chart.growDuration, family: chart.style.family,
-    colors: chart.style.colors.join(', '), values: chart.style.values, grid: chart.style.grid,
-    data: chart.data.map(({ label, value }) => label + '\t' + value).join('\n') };
+    values: chart.style.values, grid: chart.style.grid };
+  chartRows.set(chart.data.map(({ label, value }) => [label, value]));
+  chartColors.set(chart.style.colors);
+  $('chartCsv').value = '';
+  chartFileName();
   for (const [name, value] of Object.entries(values)) {
     const input = chartInput(name);
     if (input.type === 'checkbox') input.checked = value;
@@ -153,6 +163,7 @@ function openChartEditor(clip = null) {
   fonts.replaceChildren(...[...new Set([defaultText.family, ...bundledTextFonts.keys(), ...projectTextFonts.keys()])].map(name => new Option(name, name)));
   $('chartStatus').textContent = '';
   chartDialog.showModal();
+  refreshChartSample();
 }
 
 function chartDataFromRows(rows) {
@@ -162,12 +173,53 @@ function chartDataFromRows(rows) {
   });
 }
 
+function formChart() {
+  return { type: chartInput('type').value, growDuration: chartInput('growDuration').valueAsNumber,
+    data: chartDataFromRows(chartRows.read()), style: { colors: chartColors.read(),
+      family: chartInput('family').value.trim(), values: chartInput('values').checked, grid: chartInput('grid').checked } };
+}
+
+function drawChartSample(chart, elapsed) {
+  const sample = $('chartSample');
+  const { width, height } = compositionSize;
+  sample.width = Math.round(420 * Math.min(1, width / height));
+  sample.height = Math.round(420 * Math.min(1, height / width));
+  if (validClipChart(chart, projectTextFonts)) drawGeneratedSample(sample, chartSurface(chart, width, height, elapsed));
+}
+
+function refreshChartSample() {
+  cancelAnimationFrame(chartSampleFrame);
+  const chart = formChart();
+  $('chartGrid').hidden = chart.type === 'pie';
+  $('playChartSample').disabled = !validClipChart(chart, projectTextFonts) || !chart.growDuration;
+  drawChartSample(chart, chart.growDuration);
+  const family = bundledTextFamily(chart.style.family);
+  if (bundledTextFonts.has(family) && !loadedBundledTextFonts.has(family)) {
+    loadBundledTextFont(family).then(() => {
+      if (chartDialog.open && chartInput('family').value.trim() === chart.style.family && !chartSampleFrame) {
+        drawChartSample(formChart(), chartInput('growDuration').valueAsNumber);
+      }
+    }).catch(() => {});
+  }
+  chartSampleFrame = undefined;
+}
+
+chartForm.oninput = refreshChartSample;
+$('playChartSample').onclick = () => {
+  cancelAnimationFrame(chartSampleFrame);
+  const chart = formChart(), start = performance.now();
+  function draw(now) {
+    const elapsed = (now - start) / 1000;
+    drawChartSample(chart, elapsed);
+    chartSampleFrame = elapsed < chart.growDuration ? requestAnimationFrame(draw) : undefined;
+  }
+  chartSampleFrame = requestAnimationFrame(draw);
+};
+chartDialog.addEventListener('close', () => cancelAnimationFrame(chartSampleFrame));
+
 chartForm.onsubmit = async event => {
   event.preventDefault();
-  const chart = { type: chartInput('type').value, growDuration: chartInput('growDuration').valueAsNumber,
-    data: chartDataFromRows(chartInput('data').value.trim().split(/\r?\n/).map(line => line.split('\t'))),
-    style: { colors: chartInput('colors').value.split(/[,;]/).map(value => value.trim()).filter(Boolean),
-      family: chartInput('family').value.trim(), values: chartInput('values').checked, grid: chartInput('grid').checked } };
+  const chart = formChart();
   const apply = $('applyChart');
   if (apply.disabled) return;
   apply.disabled = true;
@@ -188,11 +240,13 @@ $('addChart').onclick = () => openChartEditor();
 $('cancelChart').onclick = () => chartDialog.close();
 $('chartCsv').onchange = async event => {
   const file = event.target.files[0];
-  event.target.value = '';
   if (!file) return;
   try {
     const rows = parseCsv(await file.text());
     if (/^(etiqueta|label|categoría|nombre)$/i.test(rows[0]?.[0] ?? '')) rows.shift();
-    chartInput('data').value = rows.map(([label, value]) => label + '\t' + value).join('\n');
-  } catch (error) { $('chartStatus').textContent = error.message; }
+    if (!chartDialog.open || event.target.files[0] !== file) return;
+    chartRows.set(rows.map(([label, value]) => [label ?? '', value ?? '']));
+    $('chartStatus').textContent = '';
+    refreshChartSample();
+  } catch (error) { if (chartDialog.open && event.target.files[0] === file) $('chartStatus').textContent = error.message; }
 };
