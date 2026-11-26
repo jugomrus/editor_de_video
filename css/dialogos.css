@@ -86,4 +86,11 @@
 #textEditorScroll{min-height:0;overflow:auto;align-items:start;overscroll-behavior:contain;padding:2px 4px 2px 2px}
 #textError{grid-row:3}
 #textForm > .actions{grid-row:4;padding-top:8px;border-top:1px solid var(--line)}
-#textSample{width:auto;height:auto;max-width:100%;max-height:min(30dvh,270px);object-fit:contain}
+#textSample{
+  --text-preview-height:min(30dvh,270px);
+  display:block;width:min(100%,calc(var(--text-preview-height) * var(--text-preview-ratio,1.7778)));
+  height:auto;aspect-ratio:var(--text-preview-ratio,1.7778);
+  background:repeating-conic-gradient(#242d27 0% 25%,#182019 0% 50%) 0/18px 18px;
+  box-shadow:0 0 0 1px #607367;
+}
+#appliedTextSize{font-variant-numeric:tabular-nums}

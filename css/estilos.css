@@ -185,8 +185,7 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .textEditorLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:18px}
 .textOptionsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,126px),1fr));gap:8px}
 .textChecks{font-size:13px}
-.textSample{min-height:100px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:repeating-conic-gradient(#242d27 0% 25%,#182019 0% 50%) 0/18px 18px}
-#textSample{display:block;width:100%;height:auto}
+.textSample{min-height:100px;padding:4px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 #textError:empty{display:none}
 @media(max-width:700px){.textEditorLayout{grid-template-columns:minmax(0,1fr)}}
 

@@ -220,7 +220,7 @@ function textSurface(text, frameWidth, frameHeight, animation, elapsed = 0, maxL
   const layout = textLayout(rendered, frameWidth, frameHeight, maxLines);
   const canvas = element('canvas');
   drawTextLayout(canvas.getContext('2d'), layout, animation, elapsed);
-  const surface = { canvas, width: layout.width, height: layout.height, aspect, maxLines, animation, elapsed };
+  const surface = { canvas, width: layout.width, height: layout.height, fontSize: layout.text.size, aspect, maxLines, animation, elapsed };
   textSurfaces.set(text, surface);
   return surface;
 }

@@ -4,6 +4,7 @@ const textDialog = $('textDialog');
 const textForm = $('textForm');
 const textFields = textForm.elements;
 const fontField = textFields.namedItem('family');
+const textSizeFormat = new Intl.NumberFormat('es-ES');
 let editingTextClip, lowerThird, loadingTextFont = false, textSampleFrame;
 
 function formTextStyle() {
@@ -23,6 +24,15 @@ function formTextStyle() {
 function drawTextSample(elapsed = Infinity) {
   if (elapsed === Infinity) cancelAnimationFrame(textSampleFrame);
   const text = formTextStyle();
+  const sample = $('textSample');
+  const { width, height } = compositionSize;
+  const aspect = width / height;
+  if (sample.style.getPropertyValue('--text-preview-ratio') !== String(aspect)) {
+    sample.style.setProperty('--text-preview-ratio', aspect);
+  }
+  sample.width = Math.max(1, Math.round(720 * Math.min(1, aspect)));
+  sample.height = Math.max(1, Math.round(720 * Math.min(1, 1 / aspect)));
+  const appliedSize = $('appliedTextSize');
   const family = text.family;
   fontField.style.fontFamily = textFontCss(family);
   const bundled = bundledTextFamily(family);
@@ -30,6 +40,7 @@ function drawTextSample(elapsed = Infinity) {
   $('applyText').disabled = loadingTextFont || pending;
   if (pending) {
     $('playTextSample').disabled = true;
+    appliedSize.hidden = true;
     loadBundledTextFont(family).then(() => {
       if (textDialog.open && formTextStyle().family === family) drawTextSample();
     }).catch(() => {
@@ -39,16 +50,22 @@ function drawTextSample(elapsed = Infinity) {
     });
     return;
   }
-  const sample = $('textSample');
-  const { width, height } = compositionSize;
-  sample.width = Math.max(1, Math.round(720 * Math.min(1, width / height)));
-  sample.height = Math.max(1, Math.round(720 * Math.min(1, height / width)));
   const animation = formTextAnimation();
   const preview = validTextAnim(animation) ? animation : undefined;
   const valid = validClipText(text, projectTextFonts);
   $('playTextSample').disabled = !valid || !preview || pending || loadingTextFont;
-  if (!valid) return;
+  if (!valid) {
+    appliedSize.hidden = true;
+    return;
+  }
   const surface = textSurface(text, width, height, preview, elapsed);
+  if (surface.fontSize < text.size) {
+    const label = 'Ajustado a ' + textSizeFormat.format(surface.fontSize) + ' px';
+    if (appliedSize.textContent !== label) appliedSize.textContent = label;
+    appliedSize.hidden = false;
+  } else {
+    appliedSize.hidden = true;
+  }
   const transform = editingTextClip ? compositionTransformAt(editingTextClip, state.time) : lowerThird ? lowerThirdPosition() : defaultTransform;
   const rect = textCompositionRect(sample.width, sample.height, surface, transform || defaultTransform);
   const context = sample.getContext('2d');

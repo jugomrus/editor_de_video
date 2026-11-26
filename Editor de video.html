@@ -81,7 +81,7 @@
             <option value="2160">UHD · 2160p</option>
             <option value="custom">Personalizada</option>
           </select></label>
-          <label class="exportFormat">Fotogramas por segundo <select id="exportFrameRate"><option>24</option><option>25</option><option value="auto" selected>Como el original</option><option>30</option><option>60</option></select></label>
+          <label class="exportFormat">Fotogramas por segundo <select id="exportFrameRate"><option>24</option><option>25</option><option value="auto" selected>Como el original</option><option>30</option><option>50</option><option>60</option></select></label>
           <label class="exportFormat">Encuadre <select id="exportFit">
             <option value="contain">Encajar imagen completa</option>
             <option value="cover">Rellenar · recorte centrado</option>
@@ -365,7 +365,7 @@
           <p class="hint">Las fuentes incluidas funcionan sin conexión. También puedes usar una fuente instalada o importar un archivo.</p>
         </div>
         <div class="textOptionsGrid">
-          <label class="exportFormat">Tamaño <input name="size" type="number" min="8" max="300" required></label>
+          <label class="exportFormat">Tamaño (px) <input name="size" type="number" min="8" max="300" aria-describedby="appliedTextSize" required><output id="appliedTextSize" class="hint" hidden></output></label>
           <label class="exportFormat">Grosor
             <select name="weight">
               <option value="100">100 · Fina</option><option value="200">200 · Extrafina</option>
@@ -438,7 +438,7 @@
   <form id="clipRateForm">
     <h2 id="clipRateTitle">Duración y velocidad</h2>
     <p id="clipRateName" class="hint"></p>
-    <p class="hint">Cambia uno de los valores para ajustar el otro. Si hay audio vinculado, se ajusta con el vídeo.</p>
+    <p class="hint" id="clipRateHint"></p>
     <div class="exportOptions">
       <label class="exportFormat">Duración (s) <input id="clipNewDuration" type="number" step="any" required></label>
       <label class="exportFormat">Velocidad (%) <input id="clipNewRate" type="number" step="any" required></label>

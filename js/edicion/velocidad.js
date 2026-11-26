@@ -34,6 +34,9 @@ function openClipRate() {
   rateInput.disabled = fixed;
   rateInput.closest('label').hidden = fixed;
   $('clipRateTitle').textContent = fixed ? 'Duración del clip' : 'Duración y velocidad';
+  $('clipRateHint').textContent = fixed ? 'Indica cuánto debe durar el clip en el montaje.' :
+    'Cambia la duración o la velocidad y el editor calculará el otro valor.' +
+    (rateClip.linkId ? ' El ajuste se aplica al vídeo y a su audio vinculado.' : '');
   rateInput.value = clipRateValue(clipRate(rateClip) * 100);
   $('clipRateName').textContent = assetOf(rateClip.asset).name +
     (rateClip.linkId ? ' · Vídeo y audio vinculados' : '');
