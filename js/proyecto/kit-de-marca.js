@@ -45,12 +45,26 @@ async function openBrandKit() {
     colorStyle.append(container);
     return input;
   }
-  const family = field('Fuente', 'family', 'text', 'Arial');
+  const family = element('select');
+  const familyLabel = element('label', 'exportFormat', 'Fuente');
+  family.setAttribute('aria-label', 'Fuente');
+  familyLabel.append(family);
+  colorStyle.append(familyLabel);
+  for (const [title, fonts] of textFontCatalog()) {
+    if (title === 'Fuentes importadas' || !fonts.length) continue;
+    const group = element('optgroup');
+    group.label = title;
+    for (const font of fonts) group.append(new Option(font.name, font.value));
+    family.append(group);
+  }
+  const savedFamily = draft.family ?? 'Arial';
+  if (![...family.options].some(option => option.value === savedFamily)) family.add(new Option(savedFamily, savedFamily));
+  family.value = savedFamily;
   const foreground = field('Color del texto', 'foreground', 'color', '#ffffff');
   const background = field('Color del fondo', 'background', 'color', '#162d24');
   const sample = element('p', 'brandSample', 'Texto y rótulos');
   function previewStyle() {
-    sample.style.fontFamily = family.value;
+    sample.style.fontFamily = textFontCss(family.value);
     sample.style.color = foreground.value;
     sample.style.backgroundColor = background.value;
     loadBundledTextFont(family.value.trim())?.catch(() => {});
@@ -58,18 +72,25 @@ async function openBrandKit() {
   form.append(element('p', 'hint', 'Los textos y rótulos nuevos usan estos colores y esta fuente. Puedes aplicar el kit a textos que ya estén en el montaje.'), colorStyle, sample);
   for (const [key, label] of Object.entries(brandMedia)) {
     const row = element('div', 'brandMediaRow');
-    const caption = element('label', 'exportFormat', label);
+    const caption = element('div', 'brandMediaCaption');
     const input = element('input');
     const name = element('span', 'hint');
-    const show = () => { name.textContent = draft[key]?.name ?? 'Sin archivo'; };
+    name.setAttribute('aria-live', 'polite');
+    const select = effectAction('Elegir archivo…', () => input.click(), 'Elegir archivo de ' + label.toLowerCase());
+    const remove = effectAction('Quitar', () => { delete draft[key]; input.value = ''; show(); }, 'Quitar ' + label.toLowerCase());
+    const show = () => {
+      name.textContent = draft[key]?.name ?? 'Sin archivo';
+      remove.disabled = !draft[key];
+    };
     input.type = 'file';
+    input.hidden = true;
     input.accept = key === 'logo' ? 'image/*' : 'image/*,video/*';
     input.onchange = () => {
       const selected = input.files?.[0];
-      if (selected) { draft[key] = selected; show(); }
+      if (selected) { draft[key] = selected; input.value = ''; show(); }
     };
-    caption.append(input);
-    row.append(caption, name, effectAction('Quitar', () => { delete draft[key]; input.value = ''; show(); }, 'Quitar ' + label.toLowerCase()));
+    caption.append(element('strong', '', label), name);
+    row.append(caption, select, remove, input);
     show();
     form.append(row);
   }
@@ -109,14 +130,14 @@ async function insertBrandMedia(kind) {
   const file = brandKit?.[kind];
   if (!file) { notice('Añade el archivo en Proyecto → Kit de marca.'); return; }
   const selected = selectedClips().find(clip => clip.text);
-  const start = kind === 'intro' ? 0 : kind === 'closing' ? duration() : selected?.start ?? Math.min(state.time, duration());
+  const start = kind === 'closing' ? duration() : kind === 'logo' && selected ? selected.start : 0;
   await importFiles([file]);
   const asset = state.assets.find(item => mediaIdentity(item) === mediaIdentity(file));
   if (!asset?.url || (kind === 'logo' ? asset.kind !== 'image' : !['image', 'video'].includes(asset.kind))) {
     notice('El archivo del kit no es una imagen o un vídeo compatible.');
     return;
   }
-  const length = kind === 'logo' ? selected?.length ?? Math.min(5, duration() - start || 5) : assetLength(asset);
+  const length = kind === 'logo' ? (selected?.length ?? (duration() || assetLength(asset))) : assetLength(asset);
   if (Math.max(start + length, duration() + (kind === 'intro' ? length : 0)) > maxTimeline ||
       kind === 'intro' && state.markers.some(marker => marker.time + length > maxTimeline)) {
     notice('El archivo supera la duración máxima de la línea de tiempo.');
@@ -129,7 +150,10 @@ async function insertBrandMedia(kind) {
   }
   const track = kind === 'logo' ? prependVisualTrack() : state.tracks.findIndex(track => track.kind === 'video');
   const { clip } = placeClip(asset, track < 0 ? appendTrack('video') : track, start, false, length);
-  if (kind === 'logo') clip.transform = { ...defaultTransform, x: 0.85, y: 0.15, scale: 0.22 };
+  if (kind === 'logo') {
+    clip.brandLogoWidth = 0.12;
+    clip.transform = { ...defaultTransform, x: 0.90, y: 0.10 };
+  }
   selectInsertedClip(clip);
   notice(brandMedia[kind] + ' del kit añadido al montaje.');
 }

@@ -5,8 +5,7 @@ const textFontFilter = $('textFontFilter');
 const textFontList = $('textFontList');
 const fontSearchKey = name => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-function refreshTextFontList() {
-  if (!textFontPicker.open) return;
+function textFontCatalog() {
   const corporate = [], included = [];
   for (const [value, { name, corporate: isCorporate }] of bundledTextFonts) {
     (isCorporate ? corporate : included).push({ value, name });
@@ -16,12 +15,17 @@ function refreshTextFontList() {
   }));
   const system = [...new Set([...genericTextFonts, ...suggestedTextFonts, ...listedSystemFonts])]
     .sort((a, b) => a.localeCompare(b, 'es')).map(name => ({ name, value: name }));
-  const groups = [
+  return [
     ['Junta de Andalucía', corporate],
     ['Fuentes incluidas', included],
     ['Fuentes importadas', imported],
     ['Fuentes del sistema (según el equipo)', system],
   ];
+}
+
+function refreshTextFontList() {
+  if (!textFontPicker.open) return;
+  const groups = textFontCatalog();
   const query = fontSearchKey(textFontFilter.value.trim());
   const current = formTextStyle().family;
   const sections = [];

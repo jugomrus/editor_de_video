@@ -264,11 +264,12 @@ function updateExportSummary() {
         let withAudio = true;
         try { withAudio = Boolean(buildExportPlan(true).audio.length); } catch { /* Se informa al exportar. */ }
         const config = await canUseWebCodecs(dimensions.width, dimensions.height, settings.frameRate, extension, withAudio, settings);
-        if (!exportDialog.open || exportController || $('exportFormat').value !== extension || $('exportDestination').value !== destination) return;
         const recorder = settings.sizeLimit ? compatibleWhatsAppRecorder(withAudio) : format?.type;
+        const codecMessage = settings.sizeLimit && !config && !recorder ? await whatsAppCodecMessage(withAudio, dimensions, settings) : '';
+        if (!exportDialog.open || exportController || $('exportFormat').value !== extension || $('exportDestination').value !== destination) return;
         $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma' +
           (config.video.hardwareAcceleration === 'prefer-hardware' ? ' · Se prioriza el codificador de hardware.' : '.') :
-          recorder ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : 'No hay un codificador compatible con este destino y tamaño.';
+          recorder ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : codecMessage || 'No hay un codificador compatible con este destino y tamaño.';
         if (settings.privacyLayout) $('exportVisibilityHint').textContent +=
           ' Se conserva el encuadre del proyecto para mantener las zonas difuminadas en su sitio.';
         $('startExport').disabled = !config && !recorder;
@@ -330,7 +331,10 @@ async function startExport() {
     if (!audioOnly && !nativeMp4) {
       const { width, height } = exportDimensions(plan.reference, settings);
       frameConfig = await canUseWebCodecs(width, height, settings.frameRate, format.extension, Boolean(plan.audio.length), settings);
-      if (!frameConfig && !(settings.sizeLimit ? compatibleWhatsAppRecorder(plan.audio.length) : format.type)) throw new Error('No hay un codificador disponible para el formato seleccionado.');
+      if (!frameConfig && !(settings.sizeLimit ? compatibleWhatsAppRecorder(plan.audio.length) : format.type)) {
+        if (settings.sizeLimit) throw new Error(await whatsAppCodecMessage(Boolean(plan.audio.length), { width, height }, settings));
+        throw new Error('No hay un codificador disponible para el formato seleccionado.');
+      }
     }
     const estimate = exportEstimate();
     const onProgress = time => {
@@ -361,12 +365,12 @@ async function startExport() {
       blob = await renderExportFrames(plan, format, exportCanvas, controller, step => {
         if (step.audio) {
           exportProgress.value = step.time / plan.length * 0.5;
-          exportStatus.textContent = 'Mezclando audio · ' + Math.floor(step.time / plan.length * 100) + ' %' + estimate(exportProgress.value);
+          exportStatus.textContent = 'Mezclando audio · ' + Math.floor(step.time / plan.length * 100) + ' %';
         } else {
           showExportDimensions(exportCanvas);
           const start = plan.audio.length ? 0.5 : 0;
           exportProgress.value = start + step.frame / step.total * (1 - start);
-          exportStatus.textContent = 'Fotograma ' + step.frame + ' de ' + step.total + estimate(exportProgress.value);
+          exportStatus.textContent = 'Fotograma ' + step.frame + ' de ' + step.total + estimate(step.frame / step.total);
         }
       }, settings, frameConfig);
     } else {

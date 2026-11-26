@@ -51,16 +51,29 @@ function renderBitrates(width, height, settings = {}) {
   };
 }
 
-function exportEstimate() {
-  let started = performance.now();
-  let previous = 0;
+async function whatsAppCodecMessage(withAudio, dimensions, settings) {
+  const canRecordVideo = compatibleWhatsAppRecorder(false);
+  const canEncodeVideo = canRecordVideo || await canUseWebCodecs(dimensions.width, dimensions.height, settings.frameRate, 'mp4', false, settings);
+  let cause = 'Este navegador no puede codificar H.264 para este tamaño y frecuencia.';
+  if (canEncodeVideo && withAudio) {
+    cause = 'Este navegador no ofrece codificación AAC compatible con la mezcla de audio del editor. WhatsApp necesita MP4 con H.264 y AAC para este montaje.';
+  }
+  return cause + ' Prueba Chrome o Edge en Windows. Si sigues en este equipo, usa «Ajustes del proyecto» y «WebM» para conservar el sonido y convierte el archivo a MP4 H.264/AAC.';
+}
+
+function exportEstimate(clock = () => performance.now()) {
+  const samples = [];
   return fraction => {
-    const now = performance.now();
-    if (fraction < previous) started = now;
-    previous = fraction;
-    const elapsed = (now - started) / 1000;
-    if (elapsed < 1.2 || fraction < 0.02 || fraction >= 1) return '';
-    const remaining = Math.max(1, Math.ceil(elapsed / fraction * (1 - fraction)));
+    const now = clock();
+    if (fraction >= 1) return '';
+    if (samples.length && fraction < samples.at(-1).fraction) samples.length = 0;
+    if (!samples.length || now - samples.at(-1).time >= 1000) samples.push({ time: now, fraction });
+    while (samples.length > 1 && now - samples[0].time > 16000) samples.shift();
+    const first = samples[0];
+    const elapsed = (now - first.time) / 1000;
+    const progress = fraction - first.fraction;
+    if (elapsed < 12 || samples.length < 6 || progress <= 0) return '';
+    const remaining = Math.max(1, Math.ceil(elapsed / progress * (1 - fraction)));
     const minutes = Math.floor(remaining / 60), seconds = remaining % 60;
     return ' · Quedan aprox. ' + (minutes ? minutes + ' min ' : '') + seconds + ' s';
   };

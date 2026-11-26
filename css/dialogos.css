@@ -109,5 +109,9 @@
 .adjustmentActions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
 .compareAdjustment{min-inline-size:13ch}
 .brandSample{padding:.7rem 1rem;border-radius:8px;font-size:1.1rem;font-weight:700}
-.brandMediaRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:.5rem;align-items:end}
+.brandMediaRow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.5rem;align-items:center}
+.brandMediaCaption{display:grid;gap:3px;min-width:0}
 .brandMediaRow .hint{overflow-wrap:anywhere}
+
+.blurAdvanced>summary{cursor:pointer}
+.blurAdvanced[open]>.dialogGrid{margin-top:.6rem}

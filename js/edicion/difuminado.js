@@ -1,12 +1,13 @@
 'use strict';
 
-const defaultBlurZone = { x: 50, y: 50, endX: 50, endY: 50, width: 23, height: 22, strength: 64 };
+const defaultBlurZone = { x: 50, y: 50, endX: 50, endY: 50, width: 23, height: 22, strength: 28 };
 const blurZoneFields = {
   x: ['Centro horizontal inicial (%)', 0, 100], y: ['Centro vertical inicial (%)', 0, 100],
   endX: ['Centro horizontal final (%)', 0, 100], endY: ['Centro vertical final (%)', 0, 100],
   width: ['Ancho (%)', 2, 100], height: ['Alto (%)', 2, 100], strength: ['Desenfoque (px a 1080p)', 12, 120],
 };
 const blurBuffer = element('canvas');
+const blurMosaic = element('canvas');
 
 function validBlurZone(clip, asset, kind) {
   return clip.blurZone === undefined || (kind === 'video' && ['video', 'image'].includes(asset.kind) &&
@@ -70,21 +71,42 @@ function drawBlurZone(context, canvas, zone) {
   const w = right - x, h = bottom - y;
   const blur = Math.max(1, zone.strength * Math.min(width, height) / 1080);
   const pad = Math.ceil(blur * 3);
-  const left = Math.max(0, x - pad), top = Math.max(0, y - pad);
-  const bufferWidth = Math.min(width, right + pad) - left;
-  const bufferHeight = Math.min(height, bottom + pad) - top;
+  const left = x - pad, top = y - pad;
+  const bufferWidth = w + 2 * pad, bufferHeight = h + 2 * pad;
   if (blurBuffer.width !== bufferWidth) blurBuffer.width = bufferWidth;
   if (blurBuffer.height !== bufferHeight) blurBuffer.height = bufferHeight;
-  blurBuffer.getContext('2d', { alpha: false }).drawImage(canvas, left, top, blurBuffer.width, blurBuffer.height, 0, 0, blurBuffer.width, blurBuffer.height);
+  const buffer = blurBuffer.getContext('2d', { alpha: false });
+  const fromX = Math.max(0, left), fromY = Math.max(0, top);
+  const toX = Math.min(width, right + pad), toY = Math.min(height, bottom + pad);
+  const offsetX = fromX - left, offsetY = fromY - top;
+  const contentWidth = toX - fromX, contentHeight = toY - fromY;
+  buffer.drawImage(canvas, fromX, fromY, contentWidth, contentHeight, offsetX, offsetY, contentWidth, contentHeight);
+  if (offsetX) buffer.drawImage(blurBuffer, offsetX, offsetY, 1, contentHeight, 0, offsetY, offsetX, contentHeight);
+  if (toX < left + bufferWidth) {
+    const after = offsetX + contentWidth;
+    buffer.drawImage(blurBuffer, after - 1, offsetY, 1, contentHeight, after, offsetY, bufferWidth - after, contentHeight);
+  }
+  if (offsetY) buffer.drawImage(blurBuffer, 0, offsetY, bufferWidth, 1, 0, 0, bufferWidth, offsetY);
+  if (toY < top + bufferHeight) {
+    const after = offsetY + contentHeight;
+    buffer.drawImage(blurBuffer, 0, after - 1, bufferWidth, 1, 0, after, bufferWidth, bufferHeight - after);
+  }
   context.save();
   context.beginPath();
   context.rect(x, y, w, h);
   context.clip();
-  context.fillStyle = '#15181a';
-  context.fillRect(x, y, w, h);
   if ('filter' in context) {
+    context.fillStyle = '#15181a';
+    context.fillRect(x, y, w, h);
     context.filter = 'blur(' + blur + 'px)';
     context.drawImage(blurBuffer, left, top);
+  } else {
+    blurMosaic.width = Math.max(1, Math.round(w / Math.max(8, blur)));
+    blurMosaic.height = Math.max(1, Math.round(h / Math.max(8, blur)));
+    blurMosaic.getContext('2d').drawImage(blurBuffer, x - left, y - top, w, h,
+      0, 0, blurMosaic.width, blurMosaic.height);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(blurMosaic, x, y, w, h);
   }
   context.restore();
 }
@@ -98,7 +120,7 @@ function openBlurZone(clip = visualMediaClip()) {
   const dialog = makeEditorDialog('Difuminar zona');
   dialog.classList.add('wideDialog');
   const form = dialog.querySelector('form');
-  const help = element('p', 'hint', 'Coloca la zona al inicio y al final. Se moverá en línea recta entre ambos puntos. Divide el clip en tramos si el movimiento cambia de dirección.');
+  const help = element('p', 'hint', 'Haz clic o arrastra en la imagen para colocar la zona al inicio y al final del clip. Se moverá en línea recta entre ambos puntos.');
   const canvas = element('canvas', 'generatedSample blurZoneSample');
   canvas.setAttribute('aria-label', 'Muestra de la zona difuminada');
   const actions = element('div', 'actions');
@@ -108,7 +130,8 @@ function openBlurZone(clip = visualMediaClip()) {
   phase.add(new Option('Final del clip', 'end'));
   const phaseLabel = element('label', 'exportFormat', 'Fotograma de referencia');
   phaseLabel.append(phase);
-  controls.append(phaseLabel);
+  const advanced = element('details', 'blurAdvanced');
+  advanced.append(element('summary', '', 'Opciones avanzadas'), controls);
   const fields = {};
   for (const [key, [label, min, max]] of Object.entries(blurZoneFields)) {
     const field = element('label', 'exportFormat', label);
@@ -166,7 +189,7 @@ function openBlurZone(clip = visualMediaClip()) {
     removeAppliedEffects([{ clip, key: 'blurZone' }]);
   }));
   actions.append(element('button', 'primary', 'Aplicar'));
-  form.append(help, canvas, controls, actions);
+  form.append(help, phaseLabel, canvas, advanced, actions);
   form.onsubmit = event => {
     event.preventDefault();
     const blurZone = values();

@@ -24,7 +24,16 @@ function visualLayerAt(clip, source, width, height, fit, time, draft) {
   const surface = generated ? generatedSurface(clip, width, height, time, visual) : null;
   const crop = clipCropBounds(clip.crop, source);
   visual.color = clip.color;
+  const dimensions = crop ? { videoWidth: crop.w, videoHeight: crop.h } : source;
+  let placement = visual;
+  if (clip.brandLogoWidth) {
+    const mediaWidth = dimensions?.naturalWidth || dimensions?.videoWidth || width;
+    const mediaHeight = dimensions?.naturalHeight || dimensions?.videoHeight || height;
+    const logoScale = Math.min(width * clip.brandLogoWidth / mediaWidth, height * 0.18 / mediaHeight);
+    placement = { ...visual, scale: visual.scale * logoScale };
+    fit = 'actual';
+  }
   const rect = surface ? textCompositionRect(width, height, surface, visual) :
-    compositionRect(width, height, crop ? { videoWidth: crop.w, videoHeight: crop.h } : source, fit, visual);
+    compositionRect(width, height, dimensions, fit, placement);
   return { visual, surface, rect, crop };
 }

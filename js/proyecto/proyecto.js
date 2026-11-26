@@ -77,6 +77,8 @@ function readProject(project) {
       validAudioEnhancement(c, tracks[c.track].kind, byId.get(c.asset).duration) &&
       validVisualAdjustments(c, byId.get(c.asset), tracks[c.track].kind) &&
       validBlurZone(c, byId.get(c.asset), tracks[c.track].kind) &&
+      (c.brandLogoWidth === undefined || (tracks[c.track].kind === 'video' && byId.get(c.asset).kind === 'image' &&
+        Number.isFinite(c.brandLogoWidth) && c.brandLogoWidth >= 0.02 && c.brandLogoWidth <= 0.5)) &&
       validDucking(c, tracks[c.track].kind) &&
       Object.keys(audioFades).every(key => c[key] === undefined ||
         (tracks[c.track].kind === 'audio' && Number.isFinite(c[key]) && c[key] >= minTransitionDuration && c[key] <= maxAudioFade)) &&
