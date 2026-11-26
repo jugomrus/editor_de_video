@@ -120,7 +120,7 @@ function openBlurZone(clip = visualMediaClip()) {
   const dialog = makeEditorDialog('Difuminar zona');
   dialog.classList.add('wideDialog');
   const form = dialog.querySelector('form');
-  const help = element('p', 'hint', 'Haz clic o arrastra en la imagen para colocar la zona al inicio y al final del clip. Se moverá en línea recta entre ambos puntos.');
+  const help = element('p', 'hint', 'Coloca la zona en el inicio para mantenerla fija. Si el objeto se mueve, elige «Final del clip» y recoloca la zona.');
   const canvas = element('canvas', 'generatedSample blurZoneSample');
   canvas.setAttribute('aria-label', 'Muestra de la zona difuminada');
   const actions = element('div', 'actions');
@@ -140,6 +140,21 @@ function openBlurZone(clip = visualMediaClip()) {
     field.append(input);
     controls.append(field);
     fields[key] = input;
+  }
+  let endPositioned = fields.x.value !== fields.endX.value || fields.y.value !== fields.endY.value;
+  const fixZone = effectAction('Mantener zona fija', () => {
+    endPositioned = false;
+    updateEndpoint(false);
+    redraw();
+  });
+  fixZone.hidden = !endPositioned;
+  function updateEndpoint(editingEnd) {
+    if (editingEnd) endPositioned = true;
+    if (!endPositioned) {
+      fields.endX.value = fields.x.value;
+      fields.endY.value = fields.y.value;
+    }
+    fixZone.hidden = !endPositioned;
   }
   const values = () => Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.valueAsNumber]));
   let reader, request = 0;
@@ -177,13 +192,20 @@ function openBlurZone(clip = visualMediaClip()) {
     const end = phase.value === 'end';
     fields[end ? 'endX' : 'x'].value = Math.round(clampComposition((event.clientX - bounds.left) / bounds.width * 100, 0, 100));
     fields[end ? 'endY' : 'y'].value = Math.round(clampComposition((event.clientY - bounds.top) / bounds.height * 100, 0, 100));
+    updateEndpoint(end);
     redraw();
   }
   canvas.onpointerdown = event => { canvas.setPointerCapture(event.pointerId); moveZone(event); };
   canvas.onpointermove = event => { if (canvas.hasPointerCapture(event.pointerId)) moveZone(event); };
-  form.oninput = redraw;
+  form.oninput = event => {
+    const input = event.target;
+    if (input === fields.x || input === fields.y || input === fields.endX || input === fields.endY) {
+      updateEndpoint(input === fields.endX || input === fields.endY);
+    }
+    redraw();
+  };
   phase.onchange = loadFrame;
-  actions.append(effectAction('Cancelar', () => dialog.close()));
+  actions.append(effectAction('Cancelar', () => dialog.close()), fixZone);
   if (clip.blurZone) actions.append(effectAction('Eliminar efecto', () => {
     dialog.close();
     removeAppliedEffects([{ clip, key: 'blurZone' }]);

@@ -63,19 +63,39 @@ async function whatsAppCodecMessage(withAudio, dimensions, settings) {
 
 function exportEstimate(clock = () => performance.now()) {
   const samples = [];
+  let previousFraction = 0;
+  let lastUpdate = -Infinity;
+  let smoothedRate = 0;
+  let message = '';
+
   return fraction => {
+    if (!Number.isFinite(fraction)) return message;
     const now = clock();
-    if (fraction >= 1) return '';
-    if (samples.length && fraction < samples.at(-1).fraction) samples.length = 0;
+    if (fraction < previousFraction || fraction >= 1) {
+      samples.length = 0;
+      lastUpdate = -Infinity;
+      smoothedRate = 0;
+      message = '';
+    }
+    previousFraction = fraction;
+    if (fraction >= 1) return message;
+
     if (!samples.length || now - samples.at(-1).time >= 1000) samples.push({ time: now, fraction });
     while (samples.length > 1 && now - samples[0].time > 16000) samples.shift();
     const first = samples[0];
     const elapsed = (now - first.time) / 1000;
     const progress = fraction - first.fraction;
-    if (elapsed < 12 || samples.length < 6 || progress <= 0) return '';
-    const remaining = Math.max(1, Math.ceil(elapsed / progress * (1 - fraction)));
+    if (elapsed < 12 || samples.length < 6 || progress <= 0 || now - lastUpdate < 4000) return message;
+
+    const rate = progress / elapsed;
+    smoothedRate = smoothedRate ? 0.8 * smoothedRate + 0.2 * rate : rate;
+    lastUpdate = now;
+    const secondsLeft = (1 - fraction) / smoothedRate;
+    const rounding = secondsLeft >= 60 ? 10 : 5;
+    const remaining = Math.max(1, Math.round(secondsLeft / rounding) * rounding);
     const minutes = Math.floor(remaining / 60), seconds = remaining % 60;
-    return ' · Quedan aprox. ' + (minutes ? minutes + ' min ' : '') + seconds + ' s';
+    message = ' · Quedan aprox. ' + (minutes ? minutes + ' min ' : '') + seconds + ' s';
+    return message;
   };
 }
 
