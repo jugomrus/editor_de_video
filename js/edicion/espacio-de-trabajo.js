@@ -143,6 +143,7 @@ function setEndingFade(seconds) {
   if (endingFade !== seconds) {
     recordEdit();
     endingFade = seconds;
+    updateToolsContext(selectedClips());
     refreshProjectDirty();
     syncPreview();
   }

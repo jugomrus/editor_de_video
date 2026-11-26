@@ -85,6 +85,7 @@ function openTextEditor(clip = null, preset = false) {
   syncPreview();
   editingTextClip = clip;
   lowerThird = preset;
+  $('removeTextAnimation').hidden = true;
   const style = clip?.text ?? (preset ? { ...defaultText, value: 'Tu rótulo', size: 58, padding: 35,
     background: true, backgroundColor: '#162d24' } : defaultText);
   for (const key of Object.keys(defaultText)) {

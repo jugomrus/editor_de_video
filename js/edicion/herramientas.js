@@ -56,7 +56,7 @@ function updateToolsContext(clips) {
   const text = clips.filter(clip => clip.text);
   $('editText').disabled = text.length !== 1 || clips.length !== 1 || busy;
   $('editShapeFromTools').disabled = busy || clips.length !== 1 || !clips[0].shape;
-  $('openRemoveEffects').disabled = busy || !effectsOnClips(clips).length;
+  $('openRemoveEffects').disabled = $('editTimelineEffects').disabled = busy || !effectsOnClips(clips).length;
 }
 
 $('editShapeFromTools').onclick = () => {

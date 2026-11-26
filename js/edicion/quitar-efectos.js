@@ -30,44 +30,206 @@ function effectsOnClips(clips) {
     const destination = state.clips.find(clip => clip.id === cut.to);
     if (destination) items.push({ name: transitionTypes[cut.type] + ' · Corte en ' + previewClockText(destination.start), cut });
   }
+  if (endingFade) items.push({ name: 'Fundido final a negro · Todo el montaje', key: 'endingFade' });
   return items;
 }
 
-const removeEffectsDialog = $('removeEffectsDialog');
-let pendingEffectRemoval = [];
-$('openRemoveEffects').onclick = () => {
-  if (busy) return;
-  pause();
-  pendingEffectRemoval = effectsOnClips(selectedClips());
-  if (!pendingEffectRemoval.length) return;
-  const controls = $('effectsToRemove');
-  controls.replaceChildren(...pendingEffectRemoval.map(({ name }, index) => {
-    const label = element('label', 'actions');
+function effectAction(label, action, name = '') {
+  const button = makeButton(label, action);
+  button.type = 'button';
+  if (name) button.setAttribute('aria-label', label + ' · ' + name);
+  return button;
+}
+
+const appliedEffectsDialog = $('removeEffectsDialog');
+const appliedEffectsList = $('effectsToRemove');
+const removeSelectedEffects = $('applyRemoveEffects');
+let displayedEffects = [];
+
+function loadAppliedEffects() {
+  displayedEffects = effectsOnClips(selectedClips());
+  appliedEffectsList.replaceChildren(...displayedEffects.map((item, index) => {
+    const row = element('div', 'appliedEffectRow');
+    const label = element('label');
     const check = element('input');
     Object.assign(check, { type: 'checkbox', value: index });
-    label.append(check, element('span', '', name));
-    return label;
+    label.append(check, element('span', '', item.name));
+    const actions = element('div', 'actions');
+    actions.append(effectAction('Editar', () => openAppliedEffect(item), item.name),
+      effectAction('Eliminar', () => removeAppliedEffects([item]), item.name));
+    row.append(label, actions);
+    return row;
   }));
-  $('applyRemoveEffects').disabled = true;
-  removeEffectsDialog.showModal();
+  removeSelectedEffects.disabled = true;
+  return displayedEffects.length;
+}
+
+function openAppliedEffects() {
+  if (busy || !loadAppliedEffects()) return;
+  pause();
+  cancelPaletteEffect();
+  appliedEffectsDialog.showModal();
+}
+$('openRemoveEffects').onclick = $('editTimelineEffects').onclick = openAppliedEffects;
+appliedEffectsList.onchange = () => {
+  removeSelectedEffects.disabled = !appliedEffectsList.querySelector('input:checked');
 };
-$('effectsToRemove').onchange = () => {
-  $('applyRemoveEffects').disabled = !$('effectsToRemove').querySelector('input:checked');
-};
-$('cancelRemoveEffects').onclick = () => removeEffectsDialog.close();
+$('cancelRemoveEffects').onclick = () => appliedEffectsDialog.close();
 $('removeEffectsForm').onsubmit = event => {
   event.preventDefault();
-  const chosen = Array.from($('effectsToRemove').querySelectorAll('input:checked'), input => pendingEffectRemoval[Number(input.value)]);
-  if (busy || !chosen.length) return;
+  const chosen = Array.from(appliedEffectsList.querySelectorAll('input:checked'), input => displayedEffects[Number(input.value)]);
+  removeAppliedEffects(chosen);
+};
+
+function removeAppliedEffects(items) {
+  if (busy || !items.length) return;
   recordEdit();
   const cuts = new Set();
-  for (const { clip, key, cut } of chosen) {
+  for (const { clip, key, cut } of items) {
     if (cut) cuts.add(cut.to);
+    else if (key === 'endingFade') endingFade = 0;
     else if (key === 'chartGrowth') clip.chart = { ...clip.chart, growDuration: 0 };
     else delete clip[key];
   }
   if (cuts.size) state.transitions = state.transitions.filter(cut => !cuts.has(cut.to));
-  removeEffectsDialog.close();
+  refreshProjectDirty();
   render();
-  notice(chosen.length === 1 ? 'Efecto retirado.' : chosen.length + ' efectos retirados.');
+  if (appliedEffectsDialog.open) {
+    if (loadAppliedEffects()) appliedEffectsList.querySelector('input').focus();
+    else appliedEffectsDialog.close();
+  }
+  notice(items.length === 1 ? 'Efecto eliminado.' : items.length + ' efectos eliminados.');
+}
+
+function openAppliedEffect(item) {
+  if (busy) return;
+  const { clip, key, cut } = item;
+  appliedEffectsDialog.close();
+  if (cut) {
+    const left = state.clips.find(item => item.id === cut.from);
+    const right = state.clips.find(item => item.id === cut.to);
+    if (left && right) openTransition({ left, right, kind: kindOf(right), effect: cut });
+  } else if (key === 'endingFade') {
+    $('openEndingFade').click();
+  } else if (Object.hasOwn(audioFades, key)) {
+    openAudioFade(clip, key);
+  } else if (key === 'textAnim') {
+    openTextEditor(clip);
+    $('removeTextAnimation').hidden = false;
+    textAnimationField('textAnimation').focus();
+  } else if (key === 'cameraKeys' || key === 'volumeKeys') {
+    openEffectKeyframes(clip, key);
+  } else {
+    openEffectParameters(item);
+  }
+}
+
+$('removeTextAnimation').onclick = () => {
+  if (busy || !editingTextClip?.textAnim) return;
+  textDialog.close();
+  removeAppliedEffects([{ clip: editingTextClip, key: 'textAnim' }]);
+};
+
+function openEffectKeyframes(clip, key) {
+  const movement = key === 'cameraKeys';
+  state.selection = clipSelection([clip]);
+  state.active = clip.track;
+  const keys = movement ? visibleCameraKeys(clip) : visibleVolumeKeys(clip);
+  const time = keys[0] ? clipTimelineTime(clip, keys[0].time) : clip.start;
+  seek(Math.max(clip.start, time));
+  updateTrackLabels();
+  if (movement) $('tab-animation').click();
+  else $('tab-audio').click();
+  const control = $(movement ? 'cameraEase' : 'volumeKeyPercent');
+  if (!control.disabled) control.focus();
+}
+
+const effectParameterDialog = element('dialog', 'editorDialog');
+effectParameterDialog.id = 'effectParameterDialog';
+effectParameterDialog.setAttribute('aria-labelledby', 'effectParameterTitle');
+const effectParameterForm = element('form');
+const effectParameterTitle = element('h2', '', 'Editar efecto');
+effectParameterTitle.id = 'effectParameterTitle';
+const effectParameterName = element('p', 'hint');
+const effectParameterControls = element('div', 'dialogGrid');
+const effectParameterActions = element('div', 'actions');
+const cancelEffectParameters = effectAction('Cancelar', () => effectParameterDialog.close());
+const deleteEffectParameters = effectAction('Eliminar efecto', () => {
+  removeAppliedEffects([parameterEffect]);
+  effectParameterDialog.close();
+});
+const applyEffectParameters = element('button', 'primary', 'Aplicar');
+effectParameterActions.append(cancelEffectParameters, deleteEffectParameters, applyEffectParameters);
+effectParameterForm.append(effectParameterTitle, effectParameterName, effectParameterControls, effectParameterActions);
+effectParameterDialog.append(effectParameterForm);
+document.body.append(effectParameterDialog);
+let parameterEffect, saveEffectParameters;
+
+function effectParameter(label, control) {
+  const container = element('label', 'exportFormat', label);
+  container.append(control);
+  effectParameterControls.append(container);
+  return control;
+}
+
+function effectNumber(label, value, min, max, step = 'any') {
+  const input = element('input');
+  Object.assign(input, { type: 'number', min, max, step, value, required: true });
+  return effectParameter(label, input);
+}
+
+function effectSelect(label, options, value) {
+  const select = element('select');
+  select.replaceChildren(...Object.entries(options).map(([id, name]) => new Option(name, id)));
+  select.value = value;
+  return effectParameter(label, select);
+}
+
+function openEffectParameters(item) {
+  const { clip, key } = item;
+  parameterEffect = item;
+  effectParameterName.textContent = item.name;
+  effectParameterControls.replaceChildren();
+  applyEffectParameters.hidden = key === 'normalizePeak';
+  if (key === 'animIn' || key === 'animOut') {
+    const preset = clip[key];
+    const types = Object.fromEntries(Object.entries(animationLabels).filter(([id]) => id !== 'grow' || clip.shape));
+    const type = effectSelect('Tipo', types, preset.type);
+    const length = effectNumber('Duración (s)', preset.duration, Math.min(0.1, preset.duration), 10);
+    const ease = effectSelect('Curva', easingLabels, preset.ease);
+    type.onchange = () => { ease.value = defaultPresetEase(type.value); };
+    saveEffectParameters = () => {
+      clip[key] = { type: type.value, duration: length.valueAsNumber, ease: ease.value };
+      fitClipAnimations(clip);
+    };
+  } else if (key === 'chartGrowth') {
+    const duration = effectNumber('Duración (s)', clip.chart.growDuration, 0, 10);
+    saveEffectParameters = () => { clip.chart = { ...clip.chart, growDuration: duration.valueAsNumber }; };
+  } else if (key === 'gainDb') {
+    const gain = effectNumber('Ganancia (dB)', clip.gainDb, minClipGainDb, maxClipGainDb, 0.1);
+    saveEffectParameters = () => { clip.gainDb = gain.valueAsNumber; };
+  } else if (key === 'noiseReduction') {
+    const noise = clip.noiseReduction;
+    const strength = effectNumber('Intensidad (%)', noise.strength, 0, 100, 1);
+    const mode = noise.mode === 'sample' ? effectSelect('Modo', { sample: 'Con la muestra guardada', auto: 'Automático' }, noise.mode) : null;
+    saveEffectParameters = () => {
+      clip.noiseReduction = mode?.value === 'sample' ? { ...noise, strength: strength.valueAsNumber } :
+        { mode: 'auto', strength: strength.valueAsNumber };
+    };
+  } else {
+    saveEffectParameters = undefined;
+    effectParameterControls.append(element('p', 'hint', 'La normalización de picos tiene un objetivo fijo de −1 dBFS.'));
+  }
+  effectParameterDialog.showModal();
+}
+
+effectParameterForm.onsubmit = event => {
+  event.preventDefault();
+  if (busy || !saveEffectParameters || !state.clips.includes(parameterEffect.clip)) return;
+  recordEdit();
+  saveEffectParameters();
+  effectParameterDialog.close();
+  refreshProjectDirty();
+  render();
+  notice('Efecto actualizado.');
 };
