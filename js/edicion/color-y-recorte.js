@@ -149,7 +149,6 @@ function openVisualAdjustment(clip, key) {
   const initial = clip[key] ?? defaults;
   const time = clampComposition(state.time, clip.start, Math.max(clip.start, endOf(clip) - 1 / outputFrameRate));
   let media, comparing = false, presetSize;
-  let manualSize = initial.format === 'manual' ? { width: initial.width, height: initial.height } : fullCrop;
   if (!isColor) {
     inputs.format = element('select');
     inputs.format.replaceChildren(...Object.entries(cropFormats).map(([id, label]) => new Option(label, id)));
@@ -173,7 +172,11 @@ function openVisualAdjustment(clip, key) {
     adjustmentField('Tamaño del recorte (%)', presetSize);
     const full = clipCropBounds({ ...fullCrop, format: initial.format }, asset);
     const current = clipCropBounds(initial, asset);
-    if (initial.format !== 'manual' && full && current) presetSize.value = clampComposition(100 * current.w / full.w, 5, 100);
+    if (initial.format !== 'manual') {
+      inputs.width.value = fullCrop.width;
+      inputs.height.value = fullCrop.height;
+      if (full && current) presetSize.value = clampComposition(100 * current.w / full.w, 5, 100);
+    }
   }
   const value = () => {
     const result = Object.fromEntries(Object.entries(inputs).map(([name, input]) =>
@@ -181,35 +184,22 @@ function openVisualAdjustment(clip, key) {
     if (presetSize && result.format !== 'manual') result.width = result.height = presetSize.valueAsNumber;
     return result;
   };
-  let formatShown = initial.format;
-  function updateCropReadout() {
+  function updateCropControls() {
     const preset = inputs.format.value !== 'manual';
-    const changedFormat = formatShown !== inputs.format.value;
     presetSize.parentElement.hidden = !preset;
     presetSize.disabled = !preset;
-    inputs.width.readOnly = inputs.height.readOnly = preset;
-    if (preset) {
-      const crop = presetSize.checkValidity() ? clipCropBounds(value(), media ?? asset) : null;
-      inputs.width.value = crop ? +(100 * crop.w / crop.width).toFixed(2) : '';
-      inputs.height.value = crop ? +(100 * crop.h / crop.height).toFixed(2) : '';
-    } else if (changedFormat) {
-      inputs.width.value = manualSize.width;
-      inputs.height.value = manualSize.height;
-    } else if (inputs.width.checkValidity() && inputs.height.checkValidity()) {
-      manualSize = { width: inputs.width.valueAsNumber, height: inputs.height.valueAsNumber };
+    for (const input of [inputs.width, inputs.height]) {
+      input.parentElement.hidden = preset;
+      input.disabled = preset;
     }
-    formatShown = inputs.format.value;
   }
   const fill = data => {
     for (const [name, input] of Object.entries(inputs)) input.value = data[name];
-    if (presetSize) {
-      presetSize.value = 100;
-      manualSize = fullCrop;
-    }
+    if (presetSize) presetSize.value = 100;
     redraw();
   };
   function redraw() {
-    if (!isColor) updateCropReadout();
+    if (!isColor) updateCropControls();
     if (!media || !form.checkValidity()) return;
     const changes = value();
     let settings;
