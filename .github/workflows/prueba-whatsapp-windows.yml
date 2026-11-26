@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Instalar el controlador de pruebas
-        run: npm install --no-save playwright
+        run: npm install --no-save playwright ffprobe-static
       - name: Exportar un MP4 con audio en Edge
         shell: bash
         run: |
@@ -23,6 +23,7 @@ jobs:
           const { resolve } = require('node:path');
           const { pathToFileURL } = require('node:url');
           const { chromium } = require('playwright');
+          const ffprobe = require('ffprobe-static').path;
           (async () => {
             assert.equal(process.platform, 'win32');
             const browser = await chromium.launch({ channel: 'msedge' });
@@ -73,14 +74,12 @@ jobs:
               const buf = await readFile(file);
               assert.match(result.suggestedFilename(), /\.mp4$/);
               assert.ok(size > 0 && size < 16000000);
-              const info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries',
+              const info = JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-show_entries',
                 'stream=codec_name,codec_type', '-of', 'json', file], { encoding: 'utf8' }));
               assert.ok(info.streams.some(s => s.codec_type === 'audio' && s.codec_name === 'aac'));
               assert.ok(info.streams.some(s => s.codec_type === 'video' && s.codec_name === 'h264'));
               assert.ok(buf.includes(Buffer.from('mp4a')));
               console.log('MP4 con H.264 y AAC: ' + size + ' bytes, por debajo de 16 MB.');
-            } catch (error) {
-              throw error;
             } finally { await browser.close(); }
           })().catch(error => { console.error(error); process.exitCode = 1; });
           NODE
