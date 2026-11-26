@@ -4,6 +4,7 @@ function projectContents() {
   const fonts = serializeTextFonts();
   const hasText = fonts.length || state.clips.some(clip => clip.text);
   return { version: usesProjectV4() ? 4 : hasText ? 3 : 2, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
+    ...(endingFade ? { endingFade } : {}),
     output: Object.fromEntries(previewOptionIds.map(id => [id, $(id).value])),
     assets: state.assets.map(({ url, file, ...asset }) => asset), clips: state.clips, transitions: state.transitions };
 }
@@ -15,7 +16,7 @@ function refreshProjectDirty() {
 }
 
 function restoreProjectOutput(output) {
-  $('exportFrameRate').value = '30';
+  $('exportFrameRate').value = output ? '30' : 'auto';
   for (const id of previewOptionIds) {
     const control = $(id), value = output?.[id];
     if (typeof value !== 'string') continue;
@@ -56,6 +57,7 @@ function readProject(project) {
   if (byId.size !== assets.length || !assets.every(a => a && typeof a.id === 'string' &&
       typeof a.name === 'string' && Number.isSafeInteger(a.size) && a.size >= 0 && Number.isFinite(a.modified) &&
       Number.isFinite(a.duration) && a.duration > 0 && a.duration <= maxAssetLength &&
+      (a.frameRate === undefined || (Number.isFinite(a.frameRate) && a.frameRate >= 1 && a.frameRate <= 240)) &&
       (a.hasAudio === undefined || typeof a.hasAudio === 'boolean') &&
       (a.kind === 'video' || a.kind === 'image' || a.kind === 'audio'))) return null;
   const builtInAssets = project.version === 4 ? [textAsset, shapeAsset, chartAsset, subtitleAsset] :
@@ -124,7 +126,9 @@ function readProject(project) {
   }
   const transitions = readTransitions(project.transitions, clips, tracks, key => byId.get(key));
   if (!transitions) return null;
-  return { name: project.name, output: project.output, assets, tracks, clips, transitions, fonts };
+  const fade = project.endingFade ?? 0;
+  if (!Number.isFinite(fade) || fade < 0 || fade > 30) return null;
+  return { name: project.name, output: project.output, assets, tracks, clips, transitions, fonts, endingFade: fade };
 }
 async function openProject(file, recovering = false) {
   if (!file || busy) return;
@@ -152,6 +156,7 @@ async function openProject(file, recovering = false) {
       const original = matches?.length === 1 ? matches[0] : null;
       return { ...asset, url: original?.url ?? null, file: original?.file ?? null,
         videoWidth: original?.videoWidth ?? asset.videoWidth, videoHeight: original?.videoHeight ?? asset.videoHeight,
+        frameRate: original?.frameRate ?? asset.frameRate,
         hasAudio: original?.hasAudio ?? asset.hasAudio };
     });
     const reused = new Set(assets.map(a => a.url));
@@ -159,6 +164,7 @@ async function openProject(file, recovering = false) {
     Object.assign(state, { assets, tracks: project.tracks, clips: project.clips, transitions: project.transitions, time: 0, source: null, active: 0, selection: new Set() });
     setProjectTextFonts(fonts);
     $('projectName').value = project.name;
+    endingFade = project.endingFade;
     restoreProjectOutput(project.output);
     savedProject = JSON.stringify(projectContents());
     dirty = recovering;
@@ -199,7 +205,7 @@ function addTrack(kind) {
 }
 $('addTrack').onclick = () => addTrack('video');
 $('addAudioTrack').onclick = () => addTrack('audio');
-$('zoom').oninput = event => { state.zoom = Number(event.target.value); renderTimeline(); syncPreview(); };
+$('zoom').oninput = event => { timelineFit = false; state.zoom = Number(event.target.value); renderTimeline(); syncPreview(); };
 $('selectAll').onclick = () => { state.selection = new Set(state.clips.map(clip => clip.id)); updateSelection(); };
 $('clear').onclick = () => { state.selection.clear(); updateSelection(); };
 $('remove').onclick = () => removeClips(selectedClips());

@@ -77,10 +77,10 @@ async function linkMediaMatches(missing, files, auto) {
     if (!file) continue;
     const url = URL.createObjectURL(file);
     try {
-      const metadata = asset.kind === 'image' ? await readStillImage(url) : await readMedia(url);
+      const metadata = asset.kind === 'image' ? await readStillImage(url) : await readFileMedia(file, url);
       if (metadata.kind !== asset.kind) throw new Error('Tipo de medio incompatible');
-      const { videoWidth, videoHeight, hasAudio } = metadata;
-      Object.assign(asset, { file, url, videoWidth, videoHeight, hasAudio });
+      const { videoWidth, videoHeight, hasAudio, frameRate } = metadata;
+      Object.assign(asset, { file, url, videoWidth, videoHeight, hasAudio, frameRate });
       linked++;
     } catch {
       URL.revokeObjectURL(url);

@@ -153,8 +153,8 @@ async function renderExport(plan, format, canvas, controller, onProgress, settin
     sizeExportCanvas(canvas, reference, settings);
     const graphics = canvas.getContext('2d', { alpha: false });
     if (!graphics) throw new Error('No se pudo preparar la imagen para la exportación.');
-    drawExportFrame(graphics, canvas, visual.map(sequence => sequence.at(0, false)), settings.fit);
-    stream = canvas.captureStream(outputFrameRate);
+    drawExportFrame(graphics, canvas, visual.map(sequence => sequence.at(0, false)), settings.fit, 0, settings.frameRate);
+    stream = canvas.captureStream(settings.frameRate);
     if (mix) for (const track of mix.destination.stream.getAudioTracks()) stream.addTrack(track);
     const pixels = canvas.width * canvas.height;
     const largeMp4 = format.extension === 'mp4' && Math.max(canvas.width, canvas.height) > 1920;
@@ -163,7 +163,7 @@ async function renderExport(plan, format, canvas, controller, onProgress, settin
     recorded = recordExport(recorder, signal);
     const clock = context ? () => context.currentTime : () => performance.now() / 1000;
     const rendering = animateExport(plan.length, signal, clock, time => {
-      drawExportFrame(graphics, canvas, visual.map(sequence => sequence.at(time, true)), settings.fit, time);
+      drawExportFrame(graphics, canvas, visual.map(sequence => sequence.at(time, true)), settings.fit, time, settings.frameRate);
       for (const sequence of audio) sequence.at(time, true);
       onProgress(time);
     }).then(() => {
@@ -195,7 +195,46 @@ function showExportDimensions(canvas) {
   if ($('exportDimensions').textContent !== label) $('exportDimensions').textContent = label;
 }
 
+let exportSampleController;
+function cancelExportSample() {
+  exportSampleController?.abort();
+  exportSampleController = undefined;
+}
+
+async function drawCurrentExportSample() {
+  cancelExportSample();
+  if (!exportDialog.open || exportController || $('exportFormat').value === 'mp3') return;
+  const controller = new AbortController();
+  exportSampleController = controller;
+  const { signal } = controller;
+  const sequences = [];
+  try {
+    const settings = readExportSettings();
+    const plan = buildExportPlan();
+    const size = exportDimensions(plan.reference, settings);
+    const factor = Math.min(1, 720 / Math.max(size.width, size.height));
+    const lastFrame = Math.max(0, (Math.ceil(plan.length * settings.frameRate - epsilon) - 1) / settings.frameRate);
+    const time = Math.min(lastFrame, state.time);
+    for (const lane of plan.visual) sequences.push(exportSequence(lane, null, signal));
+    const layers = await Promise.all(sequences.map(reader => reader.atFrame(time)));
+    signal.throwIfAborted();
+    exportCanvas.width = Math.max(1, Math.round(size.width * factor));
+    exportCanvas.height = Math.max(1, Math.round(size.height * factor));
+    drawExportFrame(exportCanvas.getContext('2d'), exportCanvas, layers, settings.fit, time, settings.frameRate);
+    exportCanvas.hidden = false;
+  } catch (error) {
+    if (!signal.aborted) exportStatus.textContent = error.message;
+  } finally {
+    for (const reader of sequences) reader.dispose();
+    if (exportSampleController === controller) exportSampleController = undefined;
+  }
+}
+
+$('sampleExport').onclick = drawCurrentExportSample;
+exportDialog.addEventListener('close', cancelExportSample);
+
 function updateExportSummary() {
+  cancelExportSample();
   clearExportDownload();
   exportProgress.hidden = true;
   exportCanvas.hidden = true;
@@ -205,6 +244,7 @@ function updateExportSummary() {
     ? 'Modo experimental. Android puede suspender el renderizador al bloquear la pantalla.'
     : 'El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.';
   $('editExportFrame').hidden = audioOnly;
+  $('sampleExport').hidden = audioOnly;
   if (audioOnly) {
     $('exportDimensions').textContent = 'Solo audio · Estéreo · 44,1 kHz · ' + mp3Bitrate + ' kbps';
     $('startExport').disabled = false;
@@ -249,10 +289,12 @@ function openExportDialog() {
   $('exportFormat').replaceChildren(...formats.map(format => new Option(format.label, format.extension)));
   exportDialog.showModal();
   updateExportSummary();
+  drawCurrentExportSample();
 }
 
 async function startExport() {
   if (exportController) return;
+  cancelExportSample();
   const format = exportFormats().find(item => item.extension === $('exportFormat').value);
   if (!format) { exportStatus.textContent = 'El formato seleccionado no está disponible.'; return; }
   const audioOnly = format.extension === 'mp3';

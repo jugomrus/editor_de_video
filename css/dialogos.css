@@ -67,3 +67,16 @@
 .assetRemove{padding:.35rem .55rem;color:#ffc3ad}
 .frameResizeHandle{position:absolute;z-index:2147483647;width:17px;height:17px;padding:0;border:2px solid #142519;border-radius:4px;background:var(--accent);touch-action:none;transform:translate(-50%,-50%)}
 .frameResizeHandle:hover:not(:disabled){background:#d2ffc9}
+
+.stage{--stage-height:clamp(290px,48dvh,580px)}
+.previewExpanded{grid-column:1/-1}
+.previewExpanded .stage{--stage-height:clamp(360px,72dvh,900px)}
+#previewPanel:is(:fullscreen,.previewFullscreenFallback){display:flex;flex-direction:column;background:var(--bg)}
+#previewPanel:is(:fullscreen,.previewFullscreenFallback) .stage{--stage-height:100dvh;flex:1;min-height:0;container-type:size}
+#previewPanel:is(:fullscreen,.previewFullscreenFallback) .stageFrame:not(.stage.original .stageFrame){width:min(100%,calc(100cqh * var(--preview-ratio,1.7778)))}
+#exactTime{width:8em;padding:.38rem .5rem;background:var(--bg);border:1px solid var(--line);border-radius:7px;font-variant-numeric:tabular-nums}
+.previewEndingFade{position:absolute;inset:0;z-index:2147483644;background:#000;opacity:0;pointer-events:none}
+#sampleExport{margin-top:8px}
+#exportCanvas{max-height:45dvh}
+
+.previewFullscreenFallback{position:fixed;inset:0;z-index:30;border-radius:0}

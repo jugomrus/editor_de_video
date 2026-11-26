@@ -24,6 +24,7 @@ function editSnapshot() {
     selection: new Set(state.selection),
     active: state.active,
     time: state.time,
+    endingFade,
   };
 }
 
@@ -54,7 +55,7 @@ function restoreEdit(from, to, message) {
   cancelClipDrag();
   endCompositionGesture(true);
   pause();
-  const { libraryChange, ...snapshot } = from.pop();
+  const { libraryChange, endingFade: savedFade, ...snapshot } = from.pop();
   const inverse = editSnapshot();
   if (libraryChange) {
     const { asset, index, restore } = libraryChange;
@@ -63,6 +64,7 @@ function restoreEdit(from, to, message) {
     inverse.libraryChange = { ...libraryChange, restore: !restore };
   }
   to.push(inverse);
+  endingFade = savedFade;
   Object.assign(state, snapshot, { source: null });
   refreshProjectDirty();
   render();

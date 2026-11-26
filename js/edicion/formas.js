@@ -153,7 +153,7 @@ function drawShapeSample() {
   sample.height = Math.round(420 * Math.min(1, height / width));
   if (!validClipShape(shape)) return;
   const surface = shapeSurface(shape, width, height);
-  drawGeneratedSample(sample, surface, shape.opacity / 100);
+  drawGeneratedSample(sample, surface, shape.opacity / 100, editingShape && compositionTransformAt(editingShape, state.time));
 }
 
 fillShapeForm();

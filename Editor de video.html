@@ -14,7 +14,7 @@
 <script defer src="js/edicion/formas.js"></script>
 <script defer src="js/edicion/subtitulos.js"></script>
 <script defer src="js/edicion/graficos.js"></script>
-<script defer src="js/edicion/clips-generados.js"></script>
+<script defer src="js/edicion/espacio-de-trabajo.js"></script><script defer src="js/edicion/clips-generados.js"></script>
 <script defer src="js/edicion/editor-de-texto.js"></script>
 <script defer src="js/edicion/selector-de-fuentes.js"></script>
 <script defer src="js/edicion/historial.js"></script>
@@ -58,8 +58,7 @@
 <script defer src="js/exportacion/codificacion-webcodecs.js"></script>
 <script defer src="js/exportacion/lectores-de-exportacion.js"></script>
 <script defer src="js/exportacion/renderizado.js"></script>
-</head>
-<body>
+</head><body>
 <header>
   <div class="brand"><span class="brandmark" aria-hidden="true">▶</span><div><h1>Editor de vídeo local</h1><p class="sub">Biblioteca y montaje por pistas</p></div></div>
   <div class="actions"><button class="menuButton" type="button" popovertarget="projectMenu">Proyecto ▾</button>
@@ -82,7 +81,7 @@
             <option value="2160">UHD · 2160p</option>
             <option value="custom">Personalizada</option>
           </select></label>
-          <label class="exportFormat">Fotogramas por segundo <select id="exportFrameRate"><option>24</option><option>25</option><option selected>30</option><option>60</option></select></label>
+          <label class="exportFormat">Fotogramas por segundo <select id="exportFrameRate"><option>24</option><option>25</option><option value="auto" selected>Como el original</option><option>30</option><option>60</option></select></label>
           <label class="exportFormat">Encuadre <select id="exportFit">
             <option value="contain">Encajar imagen completa</option>
             <option value="cover">Rellenar · recorte centrado</option>
@@ -136,7 +135,7 @@
             <button type="button" id="rotateHalf" disabled>Girar 180°</button>
             <button type="button" id="flipHorizontal" aria-pressed="false" disabled>Voltear horizontal</button>
             <button type="button" id="flipVertical" aria-pressed="false" disabled>Voltear vertical</button>
-            <button type="button" id="editShapeFromTools" disabled>Editar forma o fondo…</button><button type="button" id="resetComposition" title="Restablece el encuadre y elimina sus fotogramas clave" disabled>Restablecer encuadre</button>
+            <button type="button" id="openPosition" disabled>Posición…</button><button type="button" id="editShapeFromTools" disabled>Editar forma o fondo…</button><button type="button" id="resetComposition" title="Restablece el encuadre y elimina sus fotogramas clave" disabled>Restablecer encuadre</button>
             <small id="compositionAngle" class="compositionAngle" hidden></small>
           </div>
         </div>
@@ -199,7 +198,7 @@
           <h3 id="audioEffects">Efectos de audio</h3>
           <div class="actions audioEnhancement">
             <label>Ganancia (dB) <input id="clipGainDb" type="number" min="-36" max="24" step="0.1" value="0"></label>
-            <label><input id="normalizeClipPeak" type="checkbox" title="Objetivo −1 dBFS, con un aumento automático máximo de +24 dB"> Normalizar picos a −1 dBFS</label>
+            <label><input id="normalizeClipPeak" type="checkbox" title="Objetivo −1 dBFS, con un aumento automático máximo de +24 dB"> Normalizar picos a −1 dBFS</label><output id="normalizationAmount" class="hint" aria-live="polite"></output>
           </div>
           <div class="actions audioEnhancement">
             <span id="noiseModeLabel">Reducción de ruido automática</span>
@@ -226,7 +225,7 @@
           <h3 id="videoEffects">Efectos de vídeo</h3>
           <p class="hint">Arrastra al corte (+) de una pista de vídeo, o elige el efecto y pulsa el corte.</p>
           <div class="actions">
-            <button type="button" draggable="true" data-effect="dissolve">Fundido encadenado</button>
+            <button type="button" id="openEndingFade">Fundido final a negro…</button><button type="button" draggable="true" data-effect="dissolve">Fundido encadenado</button>
             <button type="button" draggable="true" data-effect="black">Fundido a negro</button>
             <button type="button" draggable="true" data-effect="white">Fundido a blanco</button>
             <button type="button" draggable="true" data-effect="wipe">Cortinilla a negro</button>
@@ -236,7 +235,6 @@
       <section id="tool-tracks" class="toolBody" popover="manual" aria-labelledby="tab-tracks">
         <div class="actions">
           <label title="Acerca los clips al cursor y a los bordes de otros clips"><input id="snapClips" type="checkbox" checked> Imán</label>
-          <label class="zoom">Zoom de la línea de tiempo <input id="zoom" type="range" min="6" max="120" value="36"></label>
           <button id="addTrack" title="Añadir una pista de vídeo o imagen encima de las demás">＋ Pista visual superior</button>
           <button id="addAudioTrack">＋ Pista de audio</button>
         </div>
@@ -247,8 +245,8 @@
       <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
       <div id="library" aria-label="Archivos del proyecto"></div>
     </section>
-    <section class="panel" aria-labelledby="previewTitle">
-      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><small id="previewMode">Línea de tiempo</small></div>
+    <section class="panel" id="previewPanel" aria-labelledby="previewTitle">
+      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
       <div class="stage" id="previewStage">
         <div class="stageFrame" id="previewFrame">
           <video id="video" playsinline preload="metadata" hidden aria-label="Reproductor de vídeo"></video>
@@ -262,7 +260,7 @@
         <button id="previousFrame" type="button" title="Fotograma anterior ( , )" aria-label="Fotograma anterior">|◀</button>
         <button id="play" type="button" title="Reproducir o pausar (Espacio)">▶ Reproducir</button>
         <button id="nextFrame" type="button" title="Fotograma siguiente ( . )" aria-label="Fotograma siguiente">▶|</button>
-        <span class="clock" id="clock">00:00.000 / 00:00.000</span>
+        <span class="clock" id="clock">00:00.000 / 00:00.000</span><form id="seekExact" class="actions"><input id="exactTime" type="text" inputmode="decimal" aria-label="Tiempo exacto" title="Segundos o mm:ss.mmm" placeholder="mm:ss.mmm" size="10" required><button type="submit">Ir</button></form>
         <div class="mixLevel">
           <label for="mixPeak">Pico de mezcla</label>
           <meter id="mixPeak" min="-60" max="0" low="-12" high="-3" optimum="-18" value="-60"></meter>
@@ -273,7 +271,7 @@
     </section>
   </div>
   <section class="panel timeline" aria-labelledby="timelineTitle">
-    <div class="panelhead"><h2 id="timelineTitle">Línea de tiempo</h2><div class="actions"><button type="button" id="addText">＋ Texto</button>
+    <div class="panelhead"><h2 id="timelineTitle">Línea de tiempo</h2><div class="actions"><button type="button" id="addText">＋ Texto</button><button type="button" id="addLowerThird">＋ Rótulo</button>
       <button class="menuButton" type="button" popovertarget="shapeMenu">＋ Forma</button><div class="editorMenu" id="shapeMenu" popover>
         <button type="button" data-shape="rect">Rectángulo</button><button type="button" data-shape="ellipse">Círculo o elipse</button>
         <button type="button" data-shape="line">Línea</button><button type="button" data-shape="solid">Fondo de color</button>
@@ -283,7 +281,7 @@
     <div class="bar">
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
-      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button>
+      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
     </div>
     <div id="scroller"><div id="board"></div></div>
     <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>
@@ -479,13 +477,15 @@
   <form id="removeEffectsForm"><h2 id="removeEffectsTitle">Quitar efectos</h2><p class="hint">Marca los efectos que quieres retirar de los clips seleccionados o de sus cortes.</p><div id="effectsToRemove" class="dialogStack"></div>
     <div class="actions"><button type="button" id="cancelRemoveEffects">Cancelar</button><button type="submit" class="primary" id="applyRemoveEffects" disabled>Quitar seleccionados</button></div>
   </form></dialog>
+<dialog class="editorDialog" id="positionDialog" aria-labelledby="positionTitle"><form id="positionForm"><h2 id="positionTitle">Posición del clip</h2><label class="exportFormat">Posición predefinida <select id="positionPreset"><option value="">Personalizada</option><option value="top">Arriba</option><option value="center">Centrada</option><option value="lower">Tercio inferior</option></select></label><div class="dialogGrid"><label class="exportFormat">Centro horizontal (%) <input id="positionX" type="number" min="0" max="100" step="any" required></label><label class="exportFormat">Centro vertical (%) <input id="positionY" type="number" min="0" max="100" step="any" required></label></div><p class="hint" id="positionHint">Los porcentajes se miden desde la izquierda y desde arriba.</p><div class="actions"><button type="button" id="cancelPosition">Cancelar</button><button class="primary">Aplicar</button></div></form></dialog>
+<dialog class="editorDialog" id="endingFadeDialog" aria-labelledby="endingFadeTitle"><form id="endingFadeForm"><h2 id="endingFadeTitle">Fundido final a negro</h2><p class="hint">Oscurece todas las capas de vídeo al final del montaje. El audio conserva sus propios fundidos.</p><label class="exportFormat">Duración (s) <input id="endingFadeSeconds" type="number" min="0.1" max="30" step="any" required></label><div class="actions"><button type="button" id="cancelEndingFade">Cancelar</button><button type="button" id="removeEndingFade">Quitar fundido</button><button class="primary">Aplicar</button></div></form></dialog>
 <dialog class="editorDialog" id="exportDialog" aria-labelledby="exportTitle">
   <h2 id="exportTitle">Exportar montaje</h2>
   <label id="androidScreenOption" hidden><input type="checkbox" id="androidKeepScreenOn"> Mantener la pantalla encendida</label>
   <p id="exportVisibilityHint" class="hint">El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.</p>
   <label class="exportFormat">Formato <select id="exportFormat"></select></label>
   <p id="exportDimensions" class="hint" aria-live="polite"></p>
-  <canvas id="exportCanvas" aria-label="Vista del renderizado" hidden></canvas>
+  <button type="button" id="sampleExport">Ver fotograma actual</button><canvas id="exportCanvas" aria-label="Vista del renderizado" hidden></canvas>
   <progress id="exportProgress" aria-label="Progreso de la exportación" max="1" hidden></progress>
   <p id="exportStatus" class="hint" role="status"></p>
   <div class="actions">

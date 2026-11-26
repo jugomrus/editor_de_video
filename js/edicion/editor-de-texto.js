@@ -4,7 +4,7 @@ const textDialog = $('textDialog');
 const textForm = $('textForm');
 const textFields = textForm.elements;
 const fontField = textFields.namedItem('family');
-let editingTextClip, loadingTextFont = false, textSampleFrame;
+let editingTextClip, lowerThird, loadingTextFont = false, textSampleFrame;
 
 function formTextStyle() {
   const text = {};
@@ -48,7 +48,7 @@ function drawTextSample(elapsed = Infinity) {
   $('playTextSample').disabled = !valid || !preview || pending || loadingTextFont;
   if (!valid) return;
   const surface = textSurface(text, width, height, preview, elapsed);
-  const transform = editingTextClip && compositionTransformAt(editingTextClip, state.time);
+  const transform = editingTextClip ? compositionTransformAt(editingTextClip, state.time) : lowerThird ? lowerThirdPosition() : defaultTransform;
   const rect = textCompositionRect(sample.width, sample.height, surface, transform || defaultTransform);
   const context = sample.getContext('2d');
   context.globalAlpha = text.opacity / 100;
@@ -58,14 +58,17 @@ function drawTextSample(elapsed = Infinity) {
   context.drawImage(surface.canvas, -rect.drawWidth / 2, -rect.drawHeight / 2, rect.drawWidth, rect.drawHeight);
 }
 
-function openTextEditor(clip = null) {
+const lowerThirdPosition = () => ({ ...defaultTransform, y: presetPositions.lower / 100 });
+function openTextEditor(clip = null, preset = false) {
   if (busy || textDialog.open) return;
   cancelClipDrag();
   endCompositionGesture(true);
   pause();
   syncPreview();
   editingTextClip = clip;
-  const style = clip?.text ?? defaultText;
+  lowerThird = preset;
+  const style = clip?.text ?? (preset ? { ...defaultText, value: 'Tu rótulo', size: 58, padding: 35,
+    background: true, backgroundColor: '#162d24' } : defaultText);
   for (const key of Object.keys(defaultText)) {
     const field = textFields.namedItem(key);
     const value = style[key];
@@ -80,27 +83,20 @@ function openTextEditor(clip = null) {
   const font = projectTextFonts.get(style.family);
   if (font) fontField.value = importedFontLabel(font);
   $('textError').textContent = '';
-  $('textDialogTitle').textContent = clip ? 'Editar texto' : 'Añadir texto';
+  $('textDialogTitle').textContent = clip ? 'Editar texto' : preset ? 'Añadir rótulo' : 'Añadir texto';
   $('applyText').textContent = clip ? 'Aplicar cambios' : 'Añadir texto';
   textDialog.showModal();
   drawTextSample();
   textFields.namedItem('value').select();
 }
 
-function addTextClip(text, textAnim) {
-  const start = state.time;
-  const track = state.tracks.findIndex(item => item.kind === 'video');
-  const length = Math.min(defaultImageLength, maxTimeline - start);
-  if (length <= epsilon) return false;
-  const clip = { id: id(), asset: textAsset.id, start, offset: 0, length, track, text };
-  if (textAnim) clip.textAnim = textAnim;
-  recordEdit();
-  if (!canPlace([clip])) clip.track = prependVisualTrack();
-  state.clips.push(clip);
-  selectInsertedClip(clip);
-  $('scroller').scrollTop = 0;
-  return true;
+function addTextClip(text, textAnim, title = false) {
+  return addGeneratedClip(textAsset, 'text', text, {
+    ...(textAnim ? { textAnim } : {}),
+    ...(title ? { transform: lowerThirdPosition() } : {}),
+  });
 }
+$('addLowerThird').onclick = () => openTextEditor(null, true);
 
 textForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -124,8 +120,8 @@ textForm.addEventListener('submit', event => {
       else delete editingTextClip.textAnim;
       render();
     }
-  } else if (!addTextClip(text, textAnim)) {
-    $('textError').textContent = 'Mueve el cursor a un punto anterior para añadir el texto.';
+  } else if (!addTextClip(text, textAnim, lowerThird)) {
+    $('textError').textContent = 'No se añadió el texto. Comprueba la posición del cursor y la duración del montaje.';
     return;
   }
   textDialog.close();

@@ -141,7 +141,7 @@ async function renderExportFrames(plan, format, canvas, controller, onProgress, 
       const time = index / framerate;
       const layers = await Promise.all(video.map(sequence => sequence.atFrame(time)));
       signal.throwIfAborted();
-      drawExportFrame(context, canvas, layers, settings.fit, time);
+      drawExportFrame(context, canvas, layers, settings.fit, time, framerate);
       const timestamp = Math.round(index * 1e6 / framerate);
       const next = Math.round((index + 1) * 1e6 / framerate);
       const image = new VideoFrame(canvas, { timestamp, duration: next - timestamp });

@@ -3,12 +3,13 @@
 const clipRateDialog = $('clipRateDialog');
 const durationInput = $('clipNewDuration');
 const rateInput = $('clipNewRate');
+const fixedSpeedClip = clip => isStillKind(assetOf(clip.asset)?.kind);
 const clipRateValue = value => String(Number(value.toPrecision(10)));
 let rateClip, rateField;
 
 function clipRateTarget(selected = selectedClips()) {
   const first = selected[0];
-  if (!first || isStillKind(assetOf(first.asset)?.kind)) return null;
+  if (!first) return null;
   if (selected.length > 1 && (!first.linkId || selected.some(clip => clip.linkId !== first.linkId))) return null;
   return first;
 }
@@ -29,6 +30,10 @@ function openClipRate() {
   syncPreview();
   rateField = null;
   durationInput.value = clipRateValue(rateClip.length);
+  const fixed = fixedSpeedClip(rateClip);
+  rateInput.disabled = fixed;
+  rateInput.closest('label').hidden = fixed;
+  $('clipRateTitle').textContent = fixed ? 'Duración del clip' : 'Duración y velocidad';
   rateInput.value = clipRateValue(clipRate(rateClip) * 100);
   $('clipRateName').textContent = assetOf(rateClip.asset).name +
     (rateClip.linkId ? ' · Vídeo y audio vinculados' : '');
@@ -39,6 +44,7 @@ function openClipRate() {
 function updateClipRateInputs(field) {
   rateField = field;
   $('clipRateError').textContent = '';
+  if (fixedSpeedClip(rateClip)) return;
   const length = clipSourceLength(rateClip);
   const other = field === durationInput ? rateInput : durationInput;
   const value = field === durationInput ? length / field.valueAsNumber * 100 : length / (field.valueAsNumber / 100);
@@ -49,6 +55,22 @@ function applyClipRate(event) {
   event.preventDefault();
   if (busy || !rateClip || !state.clips.includes(rateClip)) return;
   if (!rateField) { clipRateDialog.close(); return; }
+  if (fixedSpeedClip(rateClip)) {
+    const length = durationInput.valueAsNumber;
+    const change = fitClipAnimations({ ...rateClip, length });
+    if (!(length > epsilon) || rateClip.offset + length > assetOf(rateClip.asset).duration ||
+        !canPlace([change], new Set([rateClip.id]))) {
+      $('clipRateError').textContent = 'Introduce una duración positiva que quepa en el espacio disponible de la pista.';
+      return;
+    }
+    if (Math.abs(length - rateClip.length) <= epsilon) { clipRateDialog.close(); return; }
+    if (endOf(change) > duration() + epsilon &&
+        !confirm('Este cambio amplía el montaje hasta ' + previewClockText(endOf(change)) + '. ¿Aplicarlo?')) return;
+    recordEdit();
+    clipRateDialog.close();
+    editClips(state.clips.map(clip => clip.id === change.id ? change : clip), 'Duración actualizada.');
+    return;
+  }
   const value = rateField === durationInput ? clipSourceLength(rateClip) / durationInput.valueAsNumber : rateInput.valueAsNumber / 100;
   const error = $('clipRateError');
   if (!Number.isFinite(value) || value < minimumClipRate - epsilon || value > maximumClipRate + epsilon) {

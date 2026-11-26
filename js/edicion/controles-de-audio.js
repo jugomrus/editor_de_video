@@ -8,6 +8,34 @@ const noiseSampleButton = $('captureNoiseSample');
 const compareAudioButton = $('compareClipAudio');
 let bypassAudioEnhancement = false;
 let enhancementSelectionId = null;
+let normalizationPreview;
+
+function updateNormalizationAmount(clip) {
+  const output = $('normalizationAmount');
+  const asset = assetOf(clip?.asset);
+  if (!clip?.normalizePeak || !asset?.file) {
+    normalizationPreview?.controller.abort();
+    normalizationPreview = undefined;
+    output.textContent = clip?.normalizePeak ? 'Vincula el archivo para medir el ajuste.' : '';
+    return;
+  }
+  const range = effectClipRange(clip);
+  const key = JSON.stringify([clip.id, range.start, range.end, range.offset, clipRate(clip), clip.noiseReduction]);
+  if (normalizationPreview?.key === key && normalizationPreview.file === asset.file) return;
+  normalizationPreview?.controller.abort();
+  const controller = new AbortController();
+  const { signal } = controller;
+  normalizationPreview = { key, file: asset.file, controller };
+  output.textContent = 'Midiendo el ajuste…';
+  analyzeClipAudio(clip, asset, range, signal).then(result => {
+    if (signal.aborted) return;
+    const db = 20 * Math.log10(result.normalization);
+    const amount = new Intl.NumberFormat('es-ES', { signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format(db);
+    output.textContent = 'Ajuste de normalización · ' + amount + ' dB';
+  }).catch(error => {
+    if (!signal.aborted) output.textContent = error.message;
+  });
+}
 
 function enhancementClip() {
   const clips = selectedClips().filter(clip => kindOf(clip) === 'audio');
@@ -29,6 +57,7 @@ function updateAudioEnhancementControls() {
   noiseSampleButton.disabled = disabled || !assetOf(clip?.asset)?.url;
   gainInput.value = clip?.gainDb ?? 0;
   normalizeInput.checked = Boolean(clip?.normalizePeak);
+  updateNormalizationAmount(clip);
   automaticNoiseButton.disabled = disabled || !sample;
   $('noiseModeLabel').textContent = sample ? 'Reducción de ruido con muestra' : 'Reducción de ruido automática';
   noiseStrengthInput.value = noise?.strength ?? 0;

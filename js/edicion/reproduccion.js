@@ -129,6 +129,11 @@ function syncPreview(force = false) {
   const asset = assetOf(state.source ?? clip?.asset);
   const time = state.source ? sourceTime : state.time;
   const hasVisual = syncComposition(force);
+  previewFade.style.opacity = state.source ? 0 : finalFadeAt(time);
+  if (document.activeElement !== exactTime) {
+    exactTime.setCustomValidity('');
+    exactTime.value = previewClockText(state.time);
+  }
   syncAudio(force);
   updateVolumeKeyControls();
   $('previewStage').classList.toggle('original', Boolean(state.source));

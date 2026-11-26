@@ -10,7 +10,7 @@ function readExportSettings() {
   const orientation = $('exportOrientation').value;
   const resolution = $('exportResolution').value;
   const fit = $('exportFit').value;
-  const frameRate = Number($('exportFrameRate').value);
+  const frameRate = Number($('exportFrameRate').value) || exportReferenceAsset()?.frameRate || 30;
   if (resolution !== 'custom') return { orientation, resolution, fit, frameRate };
 
   const width = Number($('exportWidth').value), height = Number($('exportHeight').value);
@@ -53,7 +53,7 @@ function sizeExportCanvas(canvas, first, settings) {
   if (canvas.height !== height) canvas.height = height;
 }
 
-function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0) {
+function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, frameRate = outputFrameRate) {
   context.fillStyle = '#000';
   context.fillRect(0, 0, canvas.width, canvas.height);
   const visible = layers.filter(Boolean).sort((a, b) => b.clip.track - a.clip.track || a.clip.start - b.clip.start);
@@ -87,6 +87,14 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0) {
       context.restore();
     }
   }
+  const fade = finalFadeAt(time, frameRate);
+  if (fade) {
+    context.save();
+    context.fillStyle = '#000';
+    context.globalAlpha = fade;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.restore();
+  }
 }
 
 function orientCustomExportSize() {
@@ -102,6 +110,7 @@ function setExportOptionsDisabled(disabled) {
   $('exportFormat').disabled = disabled;
   $('editExportFrame').disabled = disabled;
   $('startExport').disabled = disabled;
+  $('sampleExport').disabled = disabled;
 }
 
 function exportReferenceAsset() {
@@ -120,17 +129,17 @@ function exportReferenceAsset() {
 function exportSizeLabel(width, height) { return width + ' × ' + height + ' px'; }
 
 function updatePreviewFrame() {
-  outputFrameRate = Number($('exportFrameRate').value);
   $('exportCustomSize').hidden = $('exportResolution').value !== 'custom';
   let settings;
   try { settings = readExportSettings(); }
   catch (error) { $('previewDimensions').textContent = error.message; return; }
+  outputFrameRate = settings.frameRate;
   const { width, height } = exportDimensions(exportReferenceAsset(), settings);
   const frameStyle = $('previewFrame').style;
   frameStyle.setProperty('--preview-ratio', String(width / height));
   frameStyle.setProperty('--preview-fit', settings.fit || 'contain');
   setCompositionLayout(width, height, settings.fit);
-  $('previewDimensions').textContent = exportSizeLabel(width, height);
+  $('previewDimensions').textContent = exportSizeLabel(width, height) + ' · ' + formatFrameRate(settings.frameRate) + ' fps';
 }
 
 for (const id of previewOptionIds) {

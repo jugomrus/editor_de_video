@@ -125,9 +125,9 @@ async function importFiles(files, position) {
       const url = URL.createObjectURL(file);
       try {
         const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|bmp|gif|svg|ico|heic|heif|tiff?|jxl)$/i.test(file.name);
-        const metadata = isImage ? await readStillImage(url) : await readMedia(url);
+        const metadata = isImage ? await readStillImage(url) : await readFileMedia(file, url);
         if (existing) {
-          Object.assign(existing, { url, file, videoWidth: metadata.videoWidth, videoHeight: metadata.videoHeight, hasAudio: metadata.hasAudio });
+          Object.assign(existing, { url, file, videoWidth: metadata.videoWidth, videoHeight: metadata.videoHeight, hasAudio: metadata.hasAudio, frameRate: metadata.frameRate });
           imported.push(existing);
           linked++;
         }

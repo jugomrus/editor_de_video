@@ -19,6 +19,9 @@ function updateSelection() {
         selected.every(clip => kindOf(clip) === track.kind || clip.linkId)) move.add(new Option(track.name, index));
   });
   move.disabled = move.options.length < 2;
+  const visuals = selected.filter(clip => kindOf(clip) === 'video');
+  $('openPosition').disabled = busy || visuals.length !== 1 || !Boolean(isGeneratedClip(visuals[0]) || assetOf(visuals[0].asset)?.url);
+  $('openEndingFade').disabled = busy || !state.clips.some(clip => kindOf(clip) === 'video');
   updateToolsContext(selected);
   updateVolumeKeyControls();
   updateAudioEnhancementControls();
@@ -51,9 +54,10 @@ function renderTimeline() {
   board.replaceChildren();
   const cutsByTrack = rebuildTransitionCuts();
   checkPreviewAudioAnalysis();
+  updateTimelineScale();
   const scale = state.zoom;
   const labelWidth = parseFloat(getComputedStyle(scroller).getPropertyValue('--label')) || 148;
-  const end = Math.max(15, duration() + 3, state.time, (scroller.clientWidth - labelWidth) / scale);
+  const end = Math.max(15, duration() + (timelineFit ? 0 : 3), state.time, (scroller.clientWidth - labelWidth) / scale);
   const step = scale < 12 ? 10 : scale < 26 ? 5 : scale < 52 ? 2 : 1;
   const interval = step * Math.max(1, Math.ceil(end / (step * 1500)));
   const width = Math.ceil(end * scale);
