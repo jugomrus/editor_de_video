@@ -5,7 +5,7 @@ const video = $('video');
 const trackTypes = { video: 'Vídeo', image: 'Imagen', audio: 'Audio', text: 'Texto', shape: 'Forma', subtitles: 'Subtítulos', chart: 'Gráfico' };
 const assetDragType = 'application/x-video-asset';
 const makeTrack = (kind, name) => ({ kind, name, muted: false });
-const state = { assets: [], tracks: [makeTrack('video', 'Vídeo 1')], clips: [], transitions: [], active: 0, selection: new Set(), zoom: 36, time: 0, source: null };
+const state = { assets: [], tracks: [makeTrack('video', 'Vídeo 1')], clips: [], transitions: [], markers: [], active: 0, selection: new Set(), zoom: 36, time: 0, source: null };
 const audioPlayers = new Map();
 const picture = { media: video, url: null, key: null, target: null };
 let playing = false, frame = 0, lastTick = 0, busy = false, dirty = false, sourceTime = 0, clipboard = [];
@@ -159,6 +159,8 @@ async function importFiles(files, position) {
 function renderLibrary() {
   $('assetCount').textContent = '· ' + state.assets.length;
   const library = $('library');
+  stopLibraryPreviews();
+  syncProxyStorage();
   library.replaceChildren();
   if (!state.assets.length) {
     const empty = element('div', 'empty');
@@ -166,7 +168,9 @@ function renderLibrary() {
       element('span', 'hint', 'Arrastra aquí tus archivos o pulsa «Importar archivos».'));
     library.append(empty);
   }
-  for (const asset of state.assets) {
+  const matches = visibleLibraryAssets();
+  if (state.assets.length && !matches.length) library.append(element('p', 'empty', 'No hay archivos que coincidan con la búsqueda.'));
+  for (const asset of matches) {
     const uses = state.clips.filter(clip => clip.asset === asset.id);
     const videos = uses.filter(clip => kindOf(clip) === 'video').length;
     const audios = uses.length - videos;
@@ -198,7 +202,8 @@ function renderLibrary() {
     remove.title = 'Quitar «' + asset.name + '» de la biblioteca';
     remove.setAttribute('aria-label', remove.title);
     remove.disabled = busy;
-    card.append(title, add, remove, info);
+    card.classList.toggle('assetInUse', Boolean(uses.length));
+    card.append(libraryThumbnail(asset, card), title, add, remove, info);
     library.append(card);
   }
 }
@@ -358,7 +363,7 @@ function splitClips(track) {
     delete second.fadeIn;
     delete first.animOut;
     delete second.animIn;
-    return [fitClipAnimations(first), fitClipAnimations(second)];
+    return [first, second].map(part => fitClipAnimations(cropBlurMovement(clip, part)));
   });
   state.transitions = state.transitions.map(transition => outgoingCuts.has(transition.from) ?
     { ...transition, from: outgoingCuts.get(transition.from) } : transition);

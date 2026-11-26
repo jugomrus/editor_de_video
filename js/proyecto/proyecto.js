@@ -4,6 +4,7 @@ function projectContents() {
   const fonts = serializeTextFonts();
   const hasText = fonts.length || state.clips.some(clip => clip.text);
   return { version: usesProjectV4() ? 4 : hasText ? 3 : 2, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
+    ...(state.markers.length ? { markers: state.markers } : {}),
     ...(endingFade ? { endingFade } : {}),
     output: Object.fromEntries(previewOptionIds.map(id => [id, $(id).value])),
     assets: state.assets.map(({ url, file, ...asset }) => asset), clips: state.clips, transitions: state.transitions };
@@ -75,6 +76,7 @@ function readProject(project) {
         validVolumeKeys(c.volumeKeys, byId.get(c.asset).duration))) &&
       validAudioEnhancement(c, tracks[c.track].kind, byId.get(c.asset).duration) &&
       validVisualAdjustments(c, byId.get(c.asset), tracks[c.track].kind) &&
+      validBlurZone(c, byId.get(c.asset), tracks[c.track].kind) &&
       validDucking(c, tracks[c.track].kind) &&
       Object.keys(audioFades).every(key => c[key] === undefined ||
         (tracks[c.track].kind === 'audio' && Number.isFinite(c[key]) && c[key] >= minTransitionDuration && c[key] <= maxAudioFade)) &&
@@ -127,7 +129,9 @@ function readProject(project) {
   if (!transitions) return null;
   const fade = project.endingFade ?? 0;
   if (!Number.isFinite(fade) || fade < 0 || fade > 30) return null;
-  return { name: project.name, output: project.output, assets, tracks, clips, transitions, fonts, endingFade: fade };
+  const markers = project.markers ?? [];
+  if (!validTimelineMarkers(markers)) return null;
+  return { name: project.name, markers, output: project.output, assets, tracks, clips, transitions, fonts, endingFade: fade };
 }
 async function openProject(file, recovering = false, remember = true) {
   if (!file || busy) return;
@@ -160,7 +164,7 @@ async function openProject(file, recovering = false, remember = true) {
     });
     const reused = new Set(assets.map(a => a.url));
     for (const original of previous) if (!reused.has(original.url)) URL.revokeObjectURL(original.url);
-    Object.assign(state, { assets, tracks: project.tracks, clips: project.clips, transitions: project.transitions, time: 0, source: null, active: 0, selection: new Set() });
+    Object.assign(state, { assets, tracks: project.tracks, clips: project.clips, transitions: project.transitions, markers: project.markers, time: 0, source: null, active: 0, selection: new Set() });
     setProjectTextFonts(fonts);
     $('projectName').value = project.name;
     endingFade = project.endingFade;
@@ -185,7 +189,7 @@ async function openProject(file, recovering = false, remember = true) {
     busy = false;
     $('import').disabled = $('open').disabled = false;
     updateHistoryButtons();
-    if (opened) reconnectMedia({ auto: true });
+    if (opened) reconnectBrandMedia().then(() => reconnectMedia({ auto: true }));
   }
 }
 $('import').onclick = () => $('mediaInput').click();

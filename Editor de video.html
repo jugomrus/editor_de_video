@@ -44,7 +44,7 @@
 <script defer src="js/proyecto/carpeta-de-medios.js"></script>
 <script defer src="js/proyecto/formato-de-proyecto.js"></script>
 <script defer src="js/proyecto/plantillas.js"></script>
-<script defer src="js/edicion/color-y-recorte.js"></script><script defer src="js/edicion/atenuacion.js"></script><script defer src="js/edicion/atajos.js"></script><script defer src="js/proyecto/inicio.js"></script><script defer src="js/proyecto/proyecto.js"></script>
+<script defer src="js/edicion/color-y-recorte.js"></script><script defer src="js/edicion/atenuacion.js"></script><script defer src="js/edicion/atajos.js"></script><script defer src="js/proyecto/inicio.js"></script><script defer src="js/edicion/difuminado.js"></script><script defer src="js/edicion/marcadores.js"></script><script defer src="js/edicion/copias-ligeras.js"></script><script defer src="js/edicion/biblioteca-visual.js"></script><script defer src="js/proyecto/kit-de-marca.js"></script><script defer src="js/proyecto/proyecto.js"></script>
 <script defer src="js/proyecto/excel/xlsx.full.min.js"></script>
 <script defer src="js/proyecto/archivo-zip.js"></script>
 <script defer src="js/proyecto/generacion-en-serie.js"></script>
@@ -57,12 +57,12 @@
 <script defer src="js/exportacion/muxer/webm-muxer.min.js"></script>
 <script defer src="js/exportacion/codificacion-webcodecs.js"></script>
 <script defer src="js/exportacion/lectores-de-exportacion.js"></script>
-<script defer src="js/exportacion/renderizado.js"></script>
+<script defer src="js/exportacion/destinos.js"></script><script defer src="js/exportacion/renderizado.js"></script>
 </head><body>
 <header>
   <div class="brand"><span class="brandmark" aria-hidden="true">▶</span><div><h1>Editor de vídeo local</h1><p class="sub">Biblioteca y montaje por pistas</p></div></div>
   <div class="actions"><button class="menuButton" type="button" popovertarget="projectMenu">Proyecto ▾</button>
-    <div class="editorMenu" id="projectMenu" popover><button id="projectHome" type="button">Inicio y proyectos recientes</button><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button><button type="button" id="setMediaField" disabled>Asignar campo de archivo…</button><button type="button" id="openBatch">Generar vídeos desde datos…</button></div>
+    <div class="editorMenu" id="projectMenu" popover><button id="projectHome" type="button">Inicio y proyectos recientes</button><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button><button id="brandKit" type="button">Kit de marca…</button><button id="insertBrandLogo" type="button">Añadir logotipo del kit</button><button id="insertBrandIntro" type="button">Insertar intro del kit</button><button id="insertBrandClosing" type="button">Añadir cierre del kit</button><button type="button" id="setMediaField" disabled>Asignar campo de archivo…</button><button type="button" id="openBatch">Generar vídeos desde datos…</button></div>
     <details id="previewSettings" class="previewSettings">
       <summary>Formato de salida <small id="previewDimensions" aria-live="polite"></small></summary>
       <div class="formatOptions">
@@ -124,7 +124,7 @@
         </div>
       </section>
       <section id="tool-image" class="toolBody" popover="manual" aria-labelledby="tab-image">
-        <div class="actions"><button id="adjustClipColor" type="button" disabled>Ajustar color…</button><button id="cropClipImage" type="button" disabled>Recortar y reencuadrar…</button></div><div id="imageZoomSlot" class="cameraControls">
+        <div class="actions"><button id="adjustClipColor" type="button" disabled>Ajustar color…</button><button id="cropClipImage" type="button" disabled>Recortar y reencuadrar…</button><button id="blurClipZone" type="button" disabled>Difuminar zona…</button></div><div id="imageZoomSlot" class="cameraControls">
           <label>Zoom del clip (%) <input id="cameraZoom" type="number" min="5" max="800" step="0.1" disabled></label>
         </div>
         <div class="compositionTools">
@@ -234,7 +234,7 @@
       </section>
       <section id="tool-tracks" class="toolBody" popover="manual" aria-labelledby="tab-tracks">
         <div class="actions">
-          <label title="Acerca los clips al cursor y a los bordes de otros clips"><input id="snapClips" type="checkbox" checked> Imán</label>
+          <button type="button" id="manageProxies">Copias ligeras…</button>
           <button id="addTrack" title="Añadir una pista de vídeo o imagen encima de las demás">＋ Pista visual superior</button>
           <button id="addAudioTrack">＋ Pista de audio</button>
         </div>
@@ -243,7 +243,7 @@
   <div class="work">
     <section class="panel" aria-labelledby="libraryTitle">
       <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
-      <div id="library" aria-label="Archivos del proyecto"></div>
+      <label class="librarySearch">Buscar medios <input id="searchLibrary" type="search" placeholder="Nombre del archivo"></label><div id="library" aria-label="Archivos del proyecto"></div>
     </section>
     <section class="panel" id="previewPanel" aria-labelledby="previewTitle">
       <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="captureClip" title="Guardar el fotograma visible del montaje como PNG">Capturar PNG</button><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
@@ -281,7 +281,7 @@
     <div class="bar">
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
-      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
+      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="addMarker" title="Añadir marcador (M)">＋ Marcador</button><label class="timelineMagnet" title="Ajusta clips al cursor, bordes y marcadores"><input id="snapClips" type="checkbox" checked> Imán</label><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
     </div>
     <div id="scroller" tabindex="-1"><div id="board"></div></div>
     <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>
@@ -359,7 +359,7 @@
           </details>
           <div class="actions">
             <button type="button" id="browseTextFonts" hidden>Listar fuentes instaladas</button>
-            <button type="button" id="importTextFont">Importar fuente</button>
+            <button type="button" id="importTextFont">Importar fuente</button><button type="button" id="applyBrandStyle" hidden>Aplicar kit de marca</button>
           </div>
           <input id="textFontInput" type="file" accept=".ttf,.otf,.woff,.woff2" hidden>
           <p class="hint">Las fuentes incluidas funcionan sin conexión. También puedes usar una fuente instalada o importar un archivo.</p>
@@ -483,9 +483,9 @@
   <h2 id="exportTitle">Exportar montaje</h2>
   <label id="androidScreenOption" hidden><input type="checkbox" id="androidKeepScreenOn"> Mantener la pantalla encendida</label>
   <p id="exportVisibilityHint" class="hint">El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.</p>
-  <label class="exportFormat">Formato <select id="exportFormat"></select></label>
+  <div class="dialogGrid"><label class="exportFormat">Destino <select id="exportDestination"><option value="project">Ajustes del proyecto</option><option value="reels">Reels / TikTok</option><option value="youtube">YouTube</option><option value="whatsapp">WhatsApp (menos de 16 MB)</option><option value="quality">Máxima calidad</option></select></label><label class="exportFormat">Formato <select id="exportFormat"></select></label></div>
   <p id="exportDimensions" class="hint" aria-live="polite"></p>
-  <button type="button" id="sampleExport">Ver fotograma actual</button><canvas id="exportCanvas" aria-label="Vista del renderizado" hidden></canvas>
+  <button type="button" id="sampleExport">Ver fotograma actual</button><button type="button" id="exportThumbnail">Miniatura PNG</button><button type="button" id="exportSrt">Subtítulos SRT</button><canvas id="exportCanvas" aria-label="Vista del renderizado" hidden></canvas>
   <progress id="exportProgress" aria-label="Progreso de la exportación" max="1" hidden></progress>
   <p id="exportStatus" class="hint" role="status"></p>
   <div class="actions">

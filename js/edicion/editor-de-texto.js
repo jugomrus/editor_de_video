@@ -86,8 +86,9 @@ function openTextEditor(clip = null, preset = false) {
   editingTextClip = clip;
   lowerThird = preset;
   $('removeTextAnimation').hidden = true;
-  const style = clip?.text ?? (preset ? { ...defaultText, value: 'Tu rótulo', size: 58, padding: 35,
+  const style = clip?.text ?? brandTextStyle(preset ? { ...defaultText, value: 'Tu rótulo', size: 58, padding: 35,
     background: true, backgroundColor: '#162d24' } : defaultText);
+  $('applyBrandStyle').hidden = !brandKit;
   for (const key of Object.keys(defaultText)) {
     const field = textFields.namedItem(key);
     const value = style[key];
@@ -145,6 +146,13 @@ textForm.addEventListener('submit', async event => {
   textDialog.close();
   notice(editingTextClip ? 'Texto actualizado.' : 'Texto añadido. Puedes moverlo directamente sobre la vista previa.');
 });
+
+$('applyBrandStyle').onclick = () => {
+  const style = brandTextStyle(formTextStyle());
+  for (const key of ['family', 'color', 'backgroundColor', 'strokeColor']) textFields.namedItem(key).value = style[key];
+  textFields.namedItem('background').checked = style.background;
+  drawTextSample();
+};
 
 textForm.addEventListener('input', event => {
   updateTextAnimationForm();

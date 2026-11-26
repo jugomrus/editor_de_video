@@ -6,6 +6,7 @@ function updateSelection() {
   for (const button of $('board').querySelectorAll('.clip')) button.setAttribute('aria-pressed', state.selection.has(button.dataset.clip));
   $('selectAll').disabled = !state.clips.length;
   for (const action of ['remove', 'rippleDelete', 'clear', 'cut', 'copy']) $(action).disabled = !count;
+  $('addMarker').disabled = busy || !duration();
   $('split').disabled = $('toolsSplit').disabled = !splitTargets().length;
   $('paste').disabled = !clipboard.length;
   const selected = selectedClips();
@@ -57,7 +58,7 @@ function renderTimeline() {
   updateTimelineScale();
   const scale = state.zoom;
   const labelWidth = parseFloat(getComputedStyle(scroller).getPropertyValue('--label')) || 148;
-  const end = Math.max(15, duration() + (timelineFit ? 0 : 3), state.time, (scroller.clientWidth - labelWidth) / scale);
+  const end = Math.max(15, duration() + (timelineFit ? 0 : 3), state.time, state.markers.reduce((max, marker) => Math.max(max, marker.time), 0), (scroller.clientWidth - labelWidth) / scale);
   const step = scale < 12 ? 10 : scale < 26 ? 5 : scale < 52 ? 2 : 1;
   const interval = step * Math.max(1, Math.ceil(end / (step * 1500)));
   const width = Math.ceil(end * scale);
@@ -76,6 +77,7 @@ function renderTimeline() {
   thumb.setAttribute('aria-label', 'Posición en la línea de tiempo');
   thumb.setAttribute('aria-valuemin', '0');
   thumb.setAttribute('aria-valuemax', String(end));
+  drawTimelineMarkers(ruler, scale);
   ruler.append(thumb);
   rulerRow.append(element('div', 'trackLabel', 'Tiempo'), ruler);
   board.append(rulerRow);

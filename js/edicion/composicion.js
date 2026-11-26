@@ -223,11 +223,15 @@ function syncComposition(force) {
     layer.clip = clip;
     const blend = clipCrossfade(clip, state.time);
     layer.media.style.zIndex = String((state.tracks.length - clip.track) * 2 + Number(Boolean(blend?.incoming)));
-    if (layer.player) connectPlayer(layer.player, asset, clip.id, Math.max(0, clipSourceTime(clip, state.time)), force, clipRate(clip));
+    if (layer.player) {
+      const proxy = playing && !reversePlayback ? proxyFor(asset) : null;
+      connectPlayer(layer.player, proxy ?? asset, clip.id, Math.max(0, clipSourceTime(clip, state.time)), force, clipRate(clip));
+    }
     else if (!isGeneratedClip(clip) && layer.url !== asset.url) { layer.url = asset.url; layer.media.src = asset.url; }
   }
   updateCompositionGeometry();
   syncTransitionLayers(clips, state.time);
+  syncBlurZones(clips, state.time);
   return clips.length > 0 || !video.hidden || !previewImage.hidden;
 }
 

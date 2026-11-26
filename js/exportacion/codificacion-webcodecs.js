@@ -7,33 +7,36 @@ function hasFrameEncoder() {
     typeof Mp4Muxer !== 'undefined' && typeof WebMMuxer !== 'undefined';
 }
 
-function canUseWebCodecs(width, height, frameRate, extension, audio) {
+function canUseWebCodecs(width, height, frameRate, extension, audio, settings = {}) {
   frameRate = standardFrameRate(frameRate);
   if (!hasFrameEncoder() || (audio && (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function' ||
       typeof AudioWorkletNode !== 'function' || !mp3AudioContext()))) return Promise.resolve(null);
-  const key = [width, height, frameRate, extension, audio].join(':');
+  const rates = renderBitrates(width, height, settings);
+  const key = [width, height, frameRate, extension, audio, rates.videoBitrate, rates.audioBitrate, Boolean(settings.sizeLimit)].join(':');
   if (!frameExportSupport.has(key)) {
-    frameExportSupport.set(key, findFrameConfig(width, height, frameRate, extension, audio));
+    frameExportSupport.set(key, findFrameConfig(width, height, frameRate, extension, audio, rates, Boolean(settings.sizeLimit)));
   }
   return frameExportSupport.get(key);
 }
 
-async function findFrameConfig(width, height, framerate, extension, withAudio) {
+async function findFrameConfig(width, height, framerate, extension, withAudio, rates, requireAac) {
   const mp4 = extension === 'mp4';
   const videoCodecs = mp4 ? (width * height * framerate > 1920 * 1080 * 30 ?
     ['avc1.640033', 'avc1.420033', 'avc1.640034'] : ['avc1.640028', 'avc1.420028']) : ['vp09.00.10.08', 'vp8'];
-  const bitrate = Math.round(Math.max(2500000, width * height * 3.3));
   let video, audio;
-  for (const codec of videoCodecs) {
-    const config = { codec, width, height, bitrate, framerate, latencyMode: 'quality' };
-    if (mp4) config.avc = { format: 'avc' };
-    const supported = await VideoEncoder.isConfigSupported(config).catch(() => null);
-    if (supported?.supported) { video = config; break; }
+  for (const hardwareAcceleration of ['prefer-hardware', 'no-preference']) {
+    for (const codec of videoCodecs) {
+      const config = { codec, width, height, bitrate: rates.videoBitrate, framerate, latencyMode: 'quality', hardwareAcceleration };
+      if (mp4) config.avc = { format: 'avc' };
+      const supported = await VideoEncoder.isConfigSupported(config).catch(() => null);
+      if (supported?.supported) { video = config; break; }
+    }
+    if (video) break;
   }
   if (!video) return null;
   if (withAudio) {
-    for (const codec of mp4 ? ['mp4a.40.2', 'opus'] : ['opus']) {
-      const config = { codec, sampleRate: frameAudioRate, numberOfChannels: 2, bitrate: 160000 };
+    for (const codec of mp4 ? (requireAac ? ['mp4a.40.2'] : ['mp4a.40.2', 'opus']) : ['opus']) {
+      const config = { codec, sampleRate: frameAudioRate, numberOfChannels: 2, bitrate: rates.audioBitrate };
       const supported = await AudioEncoder.isConfigSupported(config).catch(() => null);
       if (supported?.supported) { audio = config; break; }
     }
@@ -142,7 +145,7 @@ async function renderExportFrames(plan, format, canvas, controller, onProgress, 
       const time = index / framerate;
       const layers = await Promise.all(video.map(sequence => sequence.atFrame(time)));
       signal.throwIfAborted();
-      drawExportFrame(context, canvas, layers, settings.fit, time, framerate);
+      drawExportFrameWithLayout(context, canvas, layers, settings, time);
       const timestamp = Math.round(index * 1e6 / framerate);
       const next = Math.round((index + 1) * 1e6 / framerate);
       const image = new VideoFrame(canvas, { timestamp, duration: next - timestamp });

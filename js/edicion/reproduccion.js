@@ -15,7 +15,7 @@ function positionPlayer(player) {
 }
 function connectPlayer(player, asset, key, time, force, rate = 1) {
   if (!asset?.url) { if (player.url) resetPlayer(player); return; }
-  const media = player.media, changed = player.key !== key;
+  const media = player.media, changed = player.key !== key || player.url !== asset.url;
   if (player.url !== asset.url) {
     media.src = asset.url;
     media.load();

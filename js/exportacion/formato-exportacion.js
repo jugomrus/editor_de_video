@@ -104,6 +104,9 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, fra
       context.restore();
     }
   }
+  for (const { clip } of visible) {
+    if (clip.blurZone) drawBlurZone(context, canvas, blurZoneRect(clip, time));
+  }
   const fade = isolated ? 0 : finalFadeAt(time, frameRate);
   if (fade) {
     context.save();
@@ -112,6 +115,26 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, fra
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.restore();
   }
+}
+
+const privacyCanvas = element('canvas');
+
+// Conserva el encuadre del proyecto si un destino cambia la relación de aspecto de un fotograma con zonas protegidas.
+function drawExportFrameWithLayout(context, canvas, layers, settings, time) {
+  const layout = settings.privacyLayout;
+  if (!layout) {
+    drawExportFrame(context, canvas, layers, settings.fit, time, settings.frameRate);
+    return;
+  }
+  const scale = Math.min(canvas.width / layout.width, canvas.height / layout.height);
+  const width = Math.max(1, Math.min(canvas.width, Math.round(layout.width * scale)));
+  const height = Math.max(1, Math.min(canvas.height, Math.round(layout.height * scale)));
+  if (privacyCanvas.width !== width) privacyCanvas.width = width;
+  if (privacyCanvas.height !== height) privacyCanvas.height = height;
+  drawExportFrame(privacyCanvas.getContext('2d', { alpha: false }), privacyCanvas, layers, layout.fit, time, settings.frameRate);
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(privacyCanvas, Math.floor((canvas.width - width) / 2), Math.floor((canvas.height - height) / 2));
 }
 
 function orientCustomExportSize() {
@@ -126,6 +149,9 @@ function orientCustomExportSize() {
 
 function setExportOptionsDisabled(disabled) {
   $('exportFormat').disabled = disabled;
+  $('exportDestination').disabled = disabled;
+  $('exportThumbnail').disabled = disabled;
+  $('exportSrt').disabled = disabled;
   $('editExportFrame').disabled = disabled;
   $('startExport').disabled = disabled;
   $('sampleExport').disabled = disabled;

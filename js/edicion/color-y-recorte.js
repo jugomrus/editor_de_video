@@ -266,10 +266,10 @@ function openVisualAdjustment(clip, key) {
   }).catch(error => { if (!controller.signal.aborted) status.textContent = error.message; });
 }
 
-async function capturePreviewPng() {
+async function capturePreviewPng(settingsOverride) {
   const button = $('captureClip');
   if (busy || button.disabled) return;
-  const original = assetOf(state.source);
+  const original = settingsOverride ? null : assetOf(state.source);
   const time = original ? sourceTime : state.time;
   const clips = original ? [] : compositionClipsAt(time);
   if (original ? !original.url || !['video', 'image'].includes(original.kind) : !clips.length) {
@@ -292,7 +292,7 @@ async function capturePreviewPng() {
         context.drawImage(media, 0, 0);
       });
     } else {
-      const settings = readExportSettings();
+      const settings = settingsOverride ?? readExportSettings();
       sizeExportCanvas(canvas, exportReferenceAsset(), settings);
       const layers = await Promise.all(clips.map(async clip => {
         const asset = assetOf(clip.asset);
@@ -303,7 +303,7 @@ async function capturePreviewPng() {
         if (reader.error) throw reader.error;
         return { clip, asset, media: reader.media };
       }));
-      drawExportFrame(context, canvas, layers, settings.fit, time, settings.frameRate);
+      drawExportFrameWithLayout(context, canvas, layers, settings, time);
     }
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('No se pudo generar el PNG.');
@@ -320,4 +320,4 @@ async function capturePreviewPng() {
 
 $('adjustClipColor').onclick = () => openVisualAdjustment(visualMediaClip(), 'color');
 $('cropClipImage').onclick = () => openVisualAdjustment(visualMediaClip(), 'crop');
-$('captureClip').onclick = capturePreviewPng;
+$('captureClip').onclick = () => capturePreviewPng();

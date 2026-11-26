@@ -64,7 +64,7 @@ function zoomTimelineBy(amount) {
 const shortcutRows = [
   ['Espacio', 'Reproducir o pausar'], ['J / K / L', 'Retroceder sin audio, pausar y reproducir hacia delante'],
   ['← / → o , / .', 'Fotograma anterior o siguiente'], ['I / O', 'Marcar entrada y salida para reproducir un tramo'],
-  ['S', 'Dividir en el cursor'], ['Supr / Mayús + Supr', 'Eliminar clips o eliminar y cerrar hueco'],
+  ['S', 'Dividir en el cursor'], ['M', 'Añadir o editar un marcador'], ['Supr / Mayús + Supr', 'Eliminar clips o eliminar y cerrar hueco'],
   ['Ctrl + D', 'Duplicar la selección'], ['+ / −', 'Ampliar o reducir la línea de tiempo'],
   ['Ctrl + X / C / V', 'Cortar, copiar y pegar'], ['Ctrl + Z / Y', 'Deshacer y rehacer'],
   ['Esc', 'Cerrar o cancelar'], ['?', 'Abrir esta hoja de atajos'],
@@ -92,6 +92,7 @@ function runEditorShortcut(event, key, modifier) {
       k: () => { pause(); syncPreview(); },
       l: () => { if (reversePlayback) pause(); if (!playing && !previewAudioPreparation) togglePlayback(); },
       arrowleft: () => stepPreviewFrame(-1), arrowright: () => stepPreviewFrame(1),
+      m: () => editTimelineMarker(),
       i: () => setPreviewMark('in'), o: () => setPreviewMark('out'),
       '+': () => zoomTimelineBy(1.25), '=': () => zoomTimelineBy(1.25), '-': () => zoomTimelineBy(0.8),
       '?': showShortcutHelp,

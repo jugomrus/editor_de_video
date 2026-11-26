@@ -3,6 +3,7 @@
 const removableClipEffects = [
   ['color', 'Ajuste de color'],
   ['crop', 'Recorte y reencuadre'],
+  ['blurZone', 'Zona difuminada'],
   ['ducking', 'Atenuación con voz'],
   ['animIn', 'Animación de entrada', clip => animationLabels[clip.animIn?.type]],
   ['animOut', 'Animación de salida', clip => animationLabels[clip.animOut?.type]],
@@ -118,6 +119,8 @@ function openAppliedEffect(item) {
     openAudioFade(clip, key);
   } else if (key === 'color' || key === 'crop') {
     openVisualAdjustment(clip, key);
+  } else if (key === 'blurZone') {
+    openBlurZone(clip);
   } else if (key === 'ducking') {
     openDucking(clip);
   } else if (key === 'textAnim') {

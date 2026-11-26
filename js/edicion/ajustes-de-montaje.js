@@ -4,7 +4,7 @@ const snapTolerance = () => 10 / state.zoom;
 
 function timelineSnapPoints(tracks, excluded) {
   if (!$('snapClips').checked) return [];
-  const positions = new Set([0, state.time]);
+  const positions = new Set([0, state.time, ...state.markers.map(marker => marker.time)]);
   for (const clip of state.clips) {
     if (tracks.has(clip.track) && !excluded.has(clip.id)) {
       positions.add(clip.start);

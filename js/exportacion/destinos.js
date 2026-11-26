@@ -1,0 +1,106 @@
+'use strict';
+
+const whatsAppLimit = 16000000;
+
+function destinationSettings(extension = $('exportFormat').value) {
+  const original = readExportSettings();
+  const source = exportReferenceAsset();
+  const settings = exportProfile($('exportDestination').value, original, source, extension);
+  if (!state.clips.some(clip => clip.blurZone)) return settings;
+  const project = exportDimensions(source, original);
+  const target = exportDimensions(source, settings);
+  const aspectDelta = Math.abs(project.width / project.height - target.width / target.height);
+  if (aspectDelta < 0.002 && settings.fit === original.fit) return settings;
+  return { ...settings, privacyLayout: { ...project, fit: original.fit } };
+}
+
+function exportProfile(destination, settings, source, extension) {
+  if (destination === 'reels') return { ...settings, orientation: 'portrait', resolution: '1080', fit: 'cover', frameRate: Math.min(60, settings.frameRate) };
+  if (destination === 'youtube') return { ...settings, orientation: 'landscape', resolution: '1080', fit: 'contain' };
+  if (destination === 'quality') {
+    if (settings.resolution === 'custom') return { ...settings, quality: true };
+    const reference = hasVideoDimensions(source) ? source : { videoWidth: 1920, videoHeight: 1080 };
+    const target = exportDimensions(reference, { orientation: settings.orientation, resolution: '2160' });
+    const shortSide = Math.min(reference.videoWidth, reference.videoHeight);
+    const factor = Math.min(1, shortSide / Math.min(target.width, target.height));
+    const width = evenExportSize(target.width * factor), height = evenExportSize(target.height * factor);
+    return { ...settings, resolution: 'custom', width, height, quality: true };
+  }
+  if (destination !== 'whatsapp') return settings;
+  if (extension !== 'mp4') throw new Error('El destino WhatsApp necesita la opción de exportación MP4.');
+  const seconds = duration();
+  const audioBitrate = 64000;
+  const videoBitrate = Math.min(4500000, Math.floor(whatsAppLimit * 8 * 0.82 / seconds) - audioBitrate);
+  if (videoBitrate < 95000) throw new Error('El montaje es demasiado largo para 16 MB. Recórtalo o expórtalo en varios vídeos.');
+  const orientation = settings.orientation === 'original' && source?.videoHeight > source?.videoWidth ? 'portrait' : settings.orientation;
+  return { ...settings, orientation, resolution: videoBitrate >= 1100000 ? '720' : '480', frameRate: Math.min(settings.frameRate, 30),
+    videoBitrate, audioBitrate, sizeLimit: whatsAppLimit };
+}
+
+function compatibleWhatsAppRecorder(audio) {
+  if (typeof MediaRecorder !== 'function' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return '';
+  const codecs = ['avc1.640028', 'avc1.420028', 'avc1'];
+  return codecs.map(codec => 'video/mp4;codecs=' + codec + (audio ? ',mp4a.40.2' : ''))
+    .find(type => MediaRecorder.isTypeSupported(type)) ?? '';
+}
+
+function renderBitrates(width, height, settings = {}) {
+  return {
+    videoBitrate: settings.videoBitrate ?? Math.round(Math.max(2500000, width * height * (settings.quality ? 8 : 3.3))),
+    audioBitrate: settings.audioBitrate ?? (settings.quality ? 224000 : 160000),
+  };
+}
+
+function exportEstimate() {
+  let started = performance.now();
+  let previous = 0;
+  return fraction => {
+    const now = performance.now();
+    if (fraction < previous) started = now;
+    previous = fraction;
+    const elapsed = (now - started) / 1000;
+    if (elapsed < 1.2 || fraction < 0.02 || fraction >= 1) return '';
+    const remaining = Math.max(1, Math.ceil(elapsed / fraction * (1 - fraction)));
+    const minutes = Math.floor(remaining / 60), seconds = remaining % 60;
+    return ' · Quedan aprox. ' + (minutes ? minutes + ' min ' : '') + seconds + ' s';
+  };
+}
+
+function subtitleExportTime(seconds) {
+  const ms = Math.round(seconds * 1000);
+  const pad = value => String(value).padStart(2, '0');
+  return pad(Math.floor(ms / 3600000)) + ':' + pad(Math.floor(ms / 60000) % 60) + ':' +
+    pad(Math.floor(ms / 1000) % 60) + ',' + String(ms % 1000).padStart(3, '0');
+}
+
+function timelineSrt() {
+  const cues = state.clips.flatMap(clip => {
+    if (!clip.subtitles) return [];
+    return clip.subtitles.cues.flatMap(cue => {
+      const start = Math.max(clip.start, clipTimelineTime(clip, cue.start));
+      const end = Math.min(endOf(clip), clipTimelineTime(clip, cue.end));
+      return Math.round(end * 1000) > Math.round(start * 1000) ? [{ start, end, text: cue.text }] : [];
+    });
+  }).sort((a, b) => a.start - b.start || a.end - b.end);
+  return cues.map((cue, index) => (index + 1) + '\n' + subtitleExportTime(cue.start) + ' --> ' + subtitleExportTime(cue.end) +
+    '\n' + cue.text.replace(/\n\s*\n+/g, '\n')).join('\n\n') + (cues.length ? '\n' : '');
+}
+
+$('exportSrt').onclick = () => {
+  const data = timelineSrt();
+  if (!data) { exportStatus.textContent = 'No hay subtítulos en la línea de tiempo.'; return; }
+  downloadLocalFile(new Blob([data], { type: 'application/x-subrip;charset=utf-8' }),
+    ($('projectName').value.trim() || 'Montaje') + '.srt');
+};
+$('exportThumbnail').onclick = () => {
+  try {
+    const settings = $('exportFormat').value === 'mp3' ? readExportSettings() : destinationSettings();
+    capturePreviewPng(settings);
+  } catch (error) { exportStatus.textContent = error.message; }
+};
+$('exportDestination').onchange = () => {
+  if (['reels', 'youtube', 'whatsapp'].includes($('exportDestination').value) &&
+      [...$('exportFormat').options].some(option => option.value === 'mp4')) $('exportFormat').value = 'mp4';
+  updateExportSummary();
+  drawCurrentExportSample();
+};

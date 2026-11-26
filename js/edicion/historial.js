@@ -25,6 +25,7 @@ function editSnapshot(includeOutput = false) {
     active: state.active,
     time: state.time,
     endingFade,
+    markers: state.markers.slice(),
     ...(includeOutput ? { output: Object.fromEntries(previewOptionIds.map(id => [id, $(id).value])) } : {}),
   };
 }

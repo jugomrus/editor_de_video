@@ -98,9 +98,10 @@ function clipTrimRange(clip, asset, edge) {
 function trimmedClip(clip, edge, delta, range) {
   const change = range ? Math.max(range[0], Math.min(range[1], delta)) : delta;
   if (Math.abs(change) <= epsilon) return clip;
-  return edge === 'start'
-    ? fitClipAnimations({ ...clip, start: clip.start + change, offset: clip.offset + change * clipRate(clip), length: clip.length - change })
-    : fitClipAnimations({ ...clip, length: clip.length + change });
+  const next = edge === 'start'
+    ? { ...clip, start: clip.start + change, offset: clip.offset + change * clipRate(clip), length: clip.length - change }
+    : { ...clip, length: clip.length + change };
+  return fitClipAnimations(cropBlurMovement(clip, next));
 }
 
 function linkedTrimRange(clips, edge) {

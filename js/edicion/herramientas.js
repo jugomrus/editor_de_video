@@ -54,7 +54,7 @@ addEventListener('scroll', placeTool);
 
 function updateToolsContext(clips) {
   const visual = visualMediaClip(clips);
-  $('adjustClipColor').disabled = $('cropClipImage').disabled = busy || !visual;
+  $('adjustClipColor').disabled = $('cropClipImage').disabled = $('blurClipZone').disabled = busy || !visual;
   $('duckMusic').disabled = busy || !selectedMusicClip(clips);
   const text = clips.filter(clip => clip.text);
   $('editText').disabled = text.length !== 1 || clips.length !== 1 || busy;

@@ -214,3 +214,17 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .fieldBadge{position:absolute;top:1px;right:4px;font-size:.72rem;color:#fff;background:#215a70;padding:0 .2rem;border-radius:3px;pointer-events:none}
 .batchTable{max-height:13rem;overflow:auto;margin:.5rem 0}.batchTable th,.batchTable td{padding:.25rem .6rem;text-align:left;border-bottom:1px solid #53627a}
 #batchErrors{white-space:pre-wrap;max-height:8rem;overflow:auto}#batchSample{max-height:13rem}
+.timelineMagnet{display:inline-flex;align-items:center;gap:.3rem;border:1px solid var(--line);border-radius:7px;padding:.35rem .5rem;cursor:pointer}
+.timelineMagnet:has(:checked){color:var(--accent);border-color:var(--accent)}
+.timelineMarker{position:absolute;top:2px;z-index:3;padding:0 .2rem;line-height:1.25;font-size:13px;color:#ffd477;transform:translateX(-50%)}
+.librarySearch{display:flex;align-items:center;gap:.5rem;padding:.5rem .8rem;font-size:.85rem}
+.librarySearch input{min-width:0;flex:1}
+.asset{grid-template-columns:64px minmax(0,1fr) auto auto}
+.asset .assetInfo{grid-column:2/-1}
+.assetInUse{border-inline-start:2px solid var(--accent)}
+.libraryThumbnail{grid-row:span 2;position:relative;display:grid;place-items:center;width:64px;aspect-ratio:16/9;background:#0a0e0b;border-radius:5px;overflow:hidden}
+.libraryThumbnail :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.previewBlurZones{position:absolute;inset:0;z-index:2147483643;pointer-events:none}
+.previewBlurZone{position:absolute;background:#15181a}
+@supports (backdrop-filter:blur(1px)){.previewBlurZone{background:transparent}}
+.blurZoneSample{touch-action:none;cursor:crosshair}
