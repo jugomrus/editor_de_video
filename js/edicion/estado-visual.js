@@ -22,7 +22,9 @@ function visualLayerAt(clip, source, width, height, fit, time, draft) {
   const visual = clipVisualAt(clip, time, draft);
   const generated = isGeneratedClip(clip);
   const surface = generated ? generatedSurface(clip, width, height, time, visual) : null;
+  const crop = clipCropBounds(clip.crop, source);
+  visual.color = clip.color;
   const rect = surface ? textCompositionRect(width, height, surface, visual) :
-    compositionRect(width, height, source, fit, visual);
-  return { visual, surface, rect };
+    compositionRect(width, height, crop ? { videoWidth: crop.w, videoHeight: crop.h } : source, fit, visual);
+  return { visual, surface, rect, crop };
 }

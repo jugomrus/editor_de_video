@@ -53,6 +53,9 @@ addEventListener('resize', placeTool);
 addEventListener('scroll', placeTool);
 
 function updateToolsContext(clips) {
+  const visual = visualMediaClip(clips);
+  $('adjustClipColor').disabled = $('cropClipImage').disabled = busy || !visual;
+  $('duckMusic').disabled = busy || !selectedMusicClip(clips);
   const text = clips.filter(clip => clip.text);
   $('editText').disabled = text.length !== 1 || clips.length !== 1 || busy;
   $('editShapeFromTools').disabled = busy || clips.length !== 1 || !clips[0].shape;

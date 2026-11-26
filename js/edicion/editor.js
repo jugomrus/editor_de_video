@@ -366,16 +366,19 @@ function removeClips(clips, message = 'Clips retirados de la línea de tiempo.')
   for (const key of ids) state.selection.delete(key);
   editClips(state.clips.filter(clip => !ids.has(clip.id)), message);
 }
+function clipboardFromClips(clips, anchor) {
+  const start = clips.reduce((min, clip) => Math.min(min, clip.start), Infinity);
+  if (!clips.some(clip => clip.track === anchor)) anchor = clips[0].track;
+  return clips.map(clip => ({ ...clip, kind: kindOf(clip), track: clip.track - anchor, start: clip.start - start }));
+}
 function copyClips(clips, cut = false, anchor = state.active) {
   if (!clips.length) { notice('La pista está vacía.'); return; }
   clips = withLinkedClips(clips);
-  const start = clips.reduce((min, clip) => Math.min(min, clip.start), Infinity);
-  if (!clips.some(clip => clip.track === anchor)) anchor = clips[0].track;
-  clipboard = clips.map(clip => ({ ...clip, kind: kindOf(clip), track: clip.track - anchor, start: clip.start - start }));
+  clipboard = clipboardFromClips(clips, anchor);
   if (cut) removeClips(clips, 'Cortados: ' + clips.length + '. Usa «Pegar» para colocarlos.');
   else { updateSelection(); notice('Copiados: ' + clips.length + '. Usa «Pegar» para colocarlos.'); }
 }
-function pasteClips(track = state.active) {
+function pasteClips(track = state.active, time = state.time, quiet = false) {
   if (!clipboard.length) { notice('Copia o corta algún clip primero.'); return; }
   if (clipboard.some(clip => !assetOf(clip.asset))) {
     notice('Algún archivo copiado se ha quitado de la biblioteca. Deshaz su eliminación para pegar los clips.');
@@ -384,7 +387,7 @@ function pasteClips(track = state.active) {
   const anchorKind = clipboard.find(clip => clip.track === 0).kind;
   const links = new Map(), proposed = [], partners = [];
   for (const { kind, ...clip } of clipboard) {
-    const item = { ...clip, id: id(), linkId: remapLink(clip.linkId, links), track: track + clip.track, start: state.time + clip.start };
+    const item = { ...clip, id: id(), linkId: remapLink(clip.linkId, links), track: track + clip.track, start: time + clip.start };
     if (clip.linkId && kind !== anchorKind) partners.push({ item, kind });
     else proposed.push(item);
   }
@@ -397,12 +400,14 @@ function pasteClips(track = state.active) {
   }
   if (state.tracks[track]?.kind !== anchorKind || clipboard.some(clip =>
       (!clip.linkId || clip.kind === anchorKind) && state.tracks[track + clip.track]?.kind !== clip.kind) || !canPlace(proposed)) {
-    notice('Para pegar, elige un punto libre y pistas compatibles con los clips copiados.'); return;
+    if (!quiet) notice('Para pegar, elige un punto libre y pistas compatibles con los clips copiados.');
+    return false;
   }
   recordEdit();
   state.active = track;
   state.selection = new Set(proposed.map(clip => clip.id));
   editClips(state.clips.concat(proposed), 'Pegados: ' + proposed.length);
+  return true;
 }
 function unlinkSelectedClips() {
   const selected = selectedClips();

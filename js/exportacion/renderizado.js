@@ -60,7 +60,7 @@ function buildExportPlan(audioOnly = false) {
     const groups = audio ? audioTracks : visualTracks;
     if (!groups.has(clip.track)) groups.set(clip.track, []);
     const range = effectClipRange(clip);
-    const envelope = audio && Boolean(keys?.length || clip.fadeIn || clip.fadeOut || hasClipCrossfade(clip));
+    const envelope = audio && Boolean(keys?.length || clip.fadeIn || clip.fadeOut || hasClipCrossfade(clip) || clip.ducking);
     const analyze = audio && Boolean(clip.normalizePeak || clip.noiseReduction?.strength);
     groups.get(clip.track).push({ clip, ...range, asset, gain, envelope, analyze });
   }
@@ -332,11 +332,10 @@ async function startExport() {
       const message = (audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %';
       if (exportStatus.textContent !== message) exportStatus.textContent = message;
     };
-    for (const segment of nativeMp4 ? [] : plan.audio.flat()) {
-      if (!segment.analyze) continue;
-      exportStatus.textContent = 'Preparando audio de «' + segment.asset.name + '»…';
-      segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, controller.signal);
+    if (nativeMp4 && plan.audio.some(lane => lane.some(segment => segment.clip.ducking))) {
+      throw new Error('El MP4 experimental aún no admite atenuación con voz. Selecciona MP4 o WebM.');
     }
+    if (!nativeMp4) await prepareExportAudio(plan, controller.signal, message => { exportStatus.textContent = message; });
     controller.signal.throwIfAborted();
     const name = $('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Montaje';
     if (nativeMp4) {

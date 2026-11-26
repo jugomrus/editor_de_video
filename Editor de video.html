@@ -44,7 +44,7 @@
 <script defer src="js/proyecto/carpeta-de-medios.js"></script>
 <script defer src="js/proyecto/formato-de-proyecto.js"></script>
 <script defer src="js/proyecto/plantillas.js"></script>
-<script defer src="js/proyecto/proyecto.js"></script>
+<script defer src="js/edicion/color-y-recorte.js"></script><script defer src="js/edicion/atenuacion.js"></script><script defer src="js/edicion/atajos.js"></script><script defer src="js/proyecto/inicio.js"></script><script defer src="js/proyecto/proyecto.js"></script>
 <script defer src="js/proyecto/excel/xlsx.full.min.js"></script>
 <script defer src="js/proyecto/archivo-zip.js"></script>
 <script defer src="js/proyecto/generacion-en-serie.js"></script>
@@ -62,7 +62,7 @@
 <header>
   <div class="brand"><span class="brandmark" aria-hidden="true">▶</span><div><h1>Editor de vídeo local</h1><p class="sub">Biblioteca y montaje por pistas</p></div></div>
   <div class="actions"><button class="menuButton" type="button" popovertarget="projectMenu">Proyecto ▾</button>
-    <div class="editorMenu" id="projectMenu" popover><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button><button type="button" id="setMediaField" disabled>Asignar campo de archivo…</button><button type="button" id="openBatch">Generar vídeos desde datos…</button></div>
+    <div class="editorMenu" id="projectMenu" popover><button id="projectHome" type="button">Inicio y proyectos recientes</button><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button><button type="button" id="setMediaField" disabled>Asignar campo de archivo…</button><button type="button" id="openBatch">Generar vídeos desde datos…</button></div>
     <details id="previewSettings" class="previewSettings">
       <summary>Formato de salida <small id="previewDimensions" aria-live="polite"></small></summary>
       <div class="formatOptions">
@@ -70,7 +70,7 @@
           <label class="exportFormat">Orientación <select id="exportOrientation">
             <option value="original">Como el original</option>
             <option value="landscape">Horizontal</option>
-            <option value="portrait">Vertical</option>
+            <option value="portrait">Vertical</option><option value="square">Cuadrado</option>
           </select></label>
           <label class="exportFormat">Resolución <select id="exportResolution">
             <option value="auto">Automática</option>
@@ -124,7 +124,7 @@
         </div>
       </section>
       <section id="tool-image" class="toolBody" popover="manual" aria-labelledby="tab-image">
-        <div id="imageZoomSlot" class="cameraControls">
+        <div class="actions"><button id="adjustClipColor" type="button" disabled>Ajustar color…</button><button id="cropClipImage" type="button" disabled>Recortar y reencuadrar…</button></div><div id="imageZoomSlot" class="cameraControls">
           <label>Zoom del clip (%) <input id="cameraZoom" type="number" min="5" max="800" step="0.1" disabled></label>
         </div>
         <div class="compositionTools">
@@ -178,7 +178,7 @@
       </section>
       <section id="tool-audio" class="toolBody" popover="manual" aria-labelledby="tab-audio">
         <div class="actions">
-          <button id="unlinkAudio" title="Editar por separado el vídeo y su audio">Desvincular audio</button>
+          <button id="duckMusic" type="button" disabled>Atenuar música con voz…</button><button id="unlinkAudio" title="Editar por separado el vídeo y su audio">Desvincular audio</button>
         </div>
         <section class="effectGroup" aria-labelledby="volumeKeysTitle">
           <h3 id="volumeKeysTitle">Fotogramas clave de volumen</h3>
@@ -246,7 +246,7 @@
       <div id="library" aria-label="Archivos del proyecto"></div>
     </section>
     <section class="panel" id="previewPanel" aria-labelledby="previewTitle">
-      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
+      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="captureClip">Capturar PNG</button><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
       <div class="stage" id="previewStage">
         <div class="stageFrame" id="previewFrame">
           <video id="video" playsinline preload="metadata" hidden aria-label="Reproductor de vídeo"></video>
@@ -257,16 +257,16 @@
         <div class="stageText" id="stageText"></div>
       </div>
       <div class="transport">
-        <button id="previousFrame" type="button" title="Fotograma anterior ( , )" aria-label="Fotograma anterior">|◀</button>
+        <button id="previousFrame" type="button" title="Fotograma anterior (← o ,)" aria-label="Fotograma anterior">|◀</button>
         <button id="play" type="button" title="Reproducir o pausar (Espacio)">▶ Reproducir</button>
-        <button id="nextFrame" type="button" title="Fotograma siguiente ( . )" aria-label="Fotograma siguiente">▶|</button>
+        <button id="nextFrame" type="button" title="Fotograma siguiente (→ o .)" aria-label="Fotograma siguiente">▶|</button>
         <span class="clock" id="clock">00:00.000 / 00:00.000</span><form id="seekExact" class="actions"><input id="exactTime" type="text" inputmode="decimal" aria-label="Tiempo exacto" title="Segundos o mm:ss.mmm" placeholder="mm:ss.mmm" size="10" required><button type="submit">Ir</button></form>
         <div class="mixLevel">
           <label for="mixPeak">Pico de mezcla</label>
           <meter id="mixPeak" min="-60" max="0" low="-12" high="-3" optimum="-18" value="-60"></meter>
           <span id="mixPeakLabel">Silencio</span>
         </div>
-        <span class="hint" id="previewFrameNumber"></span>
+        <span class="hint" id="previewFrameNumber"></span><span id="rangeStatus" class="hint" aria-live="polite"></span><button type="button" hidden id="clearPreviewMarks">Quitar marcas</button>
       </div>
     </section>
   </div>
@@ -281,7 +281,7 @@
     <div class="bar">
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
-      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
+      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
     </div>
     <div id="scroller"><div id="board"></div></div>
     <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>

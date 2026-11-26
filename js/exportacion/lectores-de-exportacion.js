@@ -44,7 +44,7 @@ function createExportReader(segment, mix, signal) {
       const factor = enhancementGain(segment.clip, analysis);
       route.set(segment.envelope ? 0 : segment.gain * factor, true);
       if (segment.envelope) reader.updateGain = time => {
-        route.set(clipAudioGain(segment.clip, time) * factor, !reader.started);
+        route.set(clipAudioGain(segment.clip, time) * factor * duckingGain(segment.ducking, time), !reader.started);
       };
     }
     if (analysis?.blob) processedUrl = URL.createObjectURL(analysis.blob);
@@ -147,4 +147,15 @@ function exportSequence(segments, mix, signal) {
       readers.clear();
     },
   };
+}
+
+async function prepareExportAudio(plan, signal, report) {
+  const segments = plan.audio.flat();
+  const ducking = await prepareDucking(segments.map(segment => segment.clip), signal, report);
+  for (const segment of segments) {
+    segment.ducking = ducking.get(segment.clip.id);
+    if (!segment.analyze) continue;
+    report('Preparando audio de «' + segment.asset.name + '»…');
+    segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, signal);
+  }
 }

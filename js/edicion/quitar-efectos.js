@@ -1,6 +1,9 @@
 'use strict';
 
 const removableClipEffects = [
+  ['color', 'Ajuste de color'],
+  ['crop', 'Recorte y reencuadre'],
+  ['ducking', 'Atenuación con voz'],
   ['animIn', 'Animación de entrada', clip => animationLabels[clip.animIn?.type]],
   ['animOut', 'Animación de salida', clip => animationLabels[clip.animOut?.type]],
   ['textAnim', 'Animación del texto'],
@@ -113,6 +116,10 @@ function openAppliedEffect(item) {
     $('openEndingFade').click();
   } else if (Object.hasOwn(audioFades, key)) {
     openAudioFade(clip, key);
+  } else if (key === 'color' || key === 'crop') {
+    openVisualAdjustment(clip, key);
+  } else if (key === 'ducking') {
+    openDucking(clip);
   } else if (key === 'textAnim') {
     openTextEditor(clip);
     $('removeTextAnimation').hidden = false;

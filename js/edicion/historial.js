@@ -16,7 +16,7 @@ function releaseDiscardedAssets(entries) {
 }
 
 // Las propiedades anidadas de cada clip se sustituyen completas para conservar el historial y las cachés.
-function editSnapshot() {
+function editSnapshot(includeOutput = false) {
   return {
     tracks: state.tracks.map(track => ({ ...track })),
     clips: state.clips.map(clip => clip.transform ? { ...clip, transform: { ...clip.transform } } : { ...clip }),
@@ -25,6 +25,7 @@ function editSnapshot() {
     active: state.active,
     time: state.time,
     endingFade,
+    ...(includeOutput ? { output: Object.fromEntries(previewOptionIds.map(id => [id, $(id).value])) } : {}),
   };
 }
 
@@ -38,10 +39,10 @@ function resetHistory() {
   updateHistoryButtons();
 }
 
-function recordEdit(libraryChange) {
+function recordEdit(libraryChange, includeOutput = false) {
   cancelClipDrag();
   endCompositionGesture(true);
-  undoHistory.push({ ...editSnapshot(), libraryChange });
+  undoHistory.push({ ...editSnapshot(includeOutput), libraryChange });
   const discarded = redoHistory.splice(0);
   if (undoHistory.length > historyLimit) discarded.push(undoHistory.shift());
   releaseDiscardedAssets(discarded);
@@ -55,8 +56,8 @@ function restoreEdit(from, to, message) {
   cancelClipDrag();
   endCompositionGesture(true);
   pause();
-  const { libraryChange, endingFade: savedFade, ...snapshot } = from.pop();
-  const inverse = editSnapshot();
+  const { libraryChange, endingFade: savedFade, output, ...snapshot } = from.pop();
+  const inverse = editSnapshot(Boolean(output));
   if (libraryChange) {
     const { asset, index, restore } = libraryChange;
     if (restore) state.assets.splice(index, 0, asset);
@@ -65,6 +66,7 @@ function restoreEdit(from, to, message) {
   }
   to.push(inverse);
   endingFade = savedFade;
+  if (output) restoreProjectOutput(output);
   Object.assign(state, snapshot, { source: null });
   refreshProjectDirty();
   render();

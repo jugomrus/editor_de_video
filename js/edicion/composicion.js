@@ -96,21 +96,25 @@ function updateCompositionGeometry() {
     const { width, height } = compositionSize;
     const shapeDraft = compositionGesture?.clip === clip ? compositionGesture.shapeDraft : undefined;
     const visualClip = shapeDraft ? { ...clip, shape: shapeDraft } : clip;
-    let { visual, surface, rect } = visualLayerAt(visualClip, source, width, height, compositionFit, state.time, draft);
+    let { visual, surface, rect, crop } = visualLayerAt(visualClip, source, width, height, compositionFit, state.time, draft);
     if (!playing && state.selection.has(clip.id) && clip.animIn && state.time - clip.start < 1 / outputFrameRate &&
         (visual.opacity <= 0.01 || visual.reveal <= 0.01 || visual.grow <= 0.01)) {
       // La ayuda de edición se dibuja solo en la vista previa detenida.
       const still = { ...visualClip, animIn: undefined, animOut: undefined, textAnim: undefined };
-      ({ visual, surface, rect } = visualLayerAt(still, source, width, height, compositionFit, state.time, draft));
+      ({ visual, surface, rect, crop } = visualLayerAt(still, source, width, height, compositionFit, state.time, draft));
       visual.opacity *= 0.45;
     }
     layer.media.style.opacity = visual.opacity;
-    layer.media.style.filter = visualBlur(visual, bounds.width, bounds.height);
-    layer.media.style.clipPath = visual.reveal < 1 ? 'inset(0 ' + (1 - visual.reveal) * 100 + '% 0 0)' : '';
+    layer.media.style.filter = clipImageFilter(visual, bounds.width, bounds.height);
     if (isGeneratedClip(clip)) updateGeneratedCompositionLayer(layer, surface);
     layer.rect = rect;
     const { cx, cy, drawWidth, drawHeight, rotation, flipX, flipY } = layer.rect;
-    placeCompositionNode(layer.media, { x: cx - drawWidth / 2, y: cy - drawHeight / 2, width: drawWidth, height: drawHeight });
+    if (crop) placeCroppedPreview(layer.media, rect, crop, visual.reveal);
+    else {
+      layer.media.style.transformOrigin = '';
+      layer.media.style.clipPath = visual.reveal < 1 ? 'inset(0 ' + (1 - visual.reveal) * 100 + '% 0 0)' : '';
+      placeCompositionNode(layer.media, { x: cx - drawWidth / 2, y: cy - drawHeight / 2, width: drawWidth, height: drawHeight });
+    }
     layer.media.style.transform = 'scale(' + flipX + ', ' + flipY + ') rotate(' + rotation + 'deg)';
     if (state.selection.has(clip.id) && clip.start <= state.time && state.time < endOf(clip)) selected = layer;
   }
@@ -186,7 +190,7 @@ function syncComposition(force) {
   video.hidden = !primary && !(original?.url && original.kind === 'video');
   video.muted = !state.source;
   if (original) {
-    for (const key of ['left', 'top', 'width', 'height', 'zIndex', 'transform', 'opacity', 'filter', 'clipPath']) video.style[key] = '';
+    for (const key of ['left', 'top', 'width', 'height', 'zIndex', 'transform', 'transformOrigin', 'opacity', 'filter', 'clipPath']) video.style[key] = '';
   }
 
   for (const clip of clips) {

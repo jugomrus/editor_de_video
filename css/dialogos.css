@@ -100,3 +100,7 @@
 .appliedEffectRow span{overflow-wrap:anywhere}
 .appliedEffectRow .actions{justify-content:end}
 @media(max-width:620px){.appliedEffectRow{grid-template-columns:1fr}}
+
+.keyboardShortcuts { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; }
+.keyboardShortcuts dt { font-weight: 600; }
+.keyboardShortcuts dd { margin: 0; }

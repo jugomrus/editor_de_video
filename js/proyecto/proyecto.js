@@ -30,14 +30,10 @@ function saveProject() {
   cancelClipDrag();
   endCompositionGesture(true);
   const project = projectContents();
-  const link = element('a');
-  const url = link.href = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
-  link.download = ($('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Proyecto') + '.json';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const data = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+  downloadLocalFile(data, ($('projectName').value.trim() || 'Proyecto') + '.json');
   savedProject = JSON.stringify(project);
+  rememberRecentProject(project);
   dirty = false;
   writeRecovery();
   notice(state.assets.length ? 'Proyecto descargado. Conserva los archivos originales para volver a vincularlos.' : 'Proyecto descargado.');
@@ -77,6 +73,8 @@ function readProject(project) {
       (c.volumeKeys === undefined || (tracks[c.track].kind === 'audio' &&
         validVolumeKeys(c.volumeKeys, byId.get(c.asset).duration))) &&
       validAudioEnhancement(c, tracks[c.track].kind, byId.get(c.asset).duration) &&
+      validVisualAdjustments(c, byId.get(c.asset), tracks[c.track].kind) &&
+      validDucking(c, tracks[c.track].kind) &&
       Object.keys(audioFades).every(key => c[key] === undefined ||
         (tracks[c.track].kind === 'audio' && Number.isFinite(c[key]) && c[key] >= minTransitionDuration && c[key] <= maxAudioFade)) &&
       Number.isFinite(c.start) && c.start >= 0 && c.start <= maxTimeline &&
@@ -130,7 +128,7 @@ function readProject(project) {
   if (!Number.isFinite(fade) || fade < 0 || fade > 30) return null;
   return { name: project.name, output: project.output, assets, tracks, clips, transitions, fonts, endingFade: fade };
 }
-async function openProject(file, recovering = false) {
+async function openProject(file, recovering = false, remember = true) {
   if (!file || busy) return;
   busy = true;
   let opened = false;
@@ -165,6 +163,7 @@ async function openProject(file, recovering = false) {
     setProjectTextFonts(fonts);
     $('projectName').value = project.name;
     endingFade = project.endingFade;
+    clearPreviewMarks();
     restoreProjectOutput(project.output);
     savedProject = JSON.stringify(projectContents());
     dirty = recovering;
@@ -177,6 +176,7 @@ async function openProject(file, recovering = false) {
     notice(assets.some(a => !a.url) ? message + ' Usa Vincular archivos si quedan medios pendientes.' : message);
     $('restoreRecovery').hidden = true;
     writeRecovery();
+    if (remember) rememberRecentProject(projectContents());
     opened = true;
     return true;
   } catch { notice('No se ha podido abrir el proyecto. Selecciona un JSON guardado con este editor.'); }
@@ -261,7 +261,8 @@ document.addEventListener('keydown', event => {
     if (!button.disabled) button.click();
     return;
   }
-  if (event.target.closest('input,select,textarea,[role=slider]')) return;
+  if (event.target.isContentEditable || event.target.closest('input,select,textarea,[role=slider]')) return;
+  if (runEditorShortcut(event, key, modifier)) { event.preventDefault(); return; }
   const shortcut = !modifier && !event.altKey && !event.shiftKey && { ' ': 'play', s: 'split', ',': 'previousFrame', '.': 'nextFrame' }[key];
   if (shortcut) {
     const onButton = event.target.closest('button,summary,a,[role=tab]');
@@ -278,6 +279,8 @@ document.addEventListener('keydown', event => {
   if (action && !$(action).disabled) { event.preventDefault(); $(action).click(); }
 });
 window.addEventListener('resize', () => { renderTimeline(); syncPreview(); });
-initRecovery();
+const recoveryReady = initRecovery();
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
 render();
+
+window.addEventListener('load', initEditorHome, { once: true });

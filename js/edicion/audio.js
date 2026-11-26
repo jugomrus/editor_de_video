@@ -35,7 +35,7 @@ function readWaveform(asset) {
         peaks[bin] = Math.max(peaks[bin], Math.abs(samples[i]));
       }
     }
-    return { peaks, secondsPerPeak: samplesPerPeak / audio.sampleRate };
+    return { peaks, secondsPerPeak: samplesPerPeak / audio.sampleRate, voice: measureVoiceLevel(audio) };
   }).catch(() => null);
 
   waveforms.set(file, result);
