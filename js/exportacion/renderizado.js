@@ -388,7 +388,7 @@ async function startExport() {
     exportDownload.focus();
   } catch (error) {
     exportProgress.hidden = true;
-    exportStatus.textContent = error.name === 'AbortError' ? 'Renderizado cancelado.' : 'No se completó el renderizado. ' + error.message;
+    exportStatus.textContent = error.name === 'AbortError' ? 'Renderizado cancelado.' : 'No se completó el renderizado. ' + exportErrorMessage(error);
   } finally {
     window.setAndroidExportScreenOn?.(false);
     document.removeEventListener('visibilitychange', onVisibility);

@@ -231,7 +231,7 @@ chartForm.onsubmit = async event => {
       recordEdit();
       editingChart.chart = chart;
       render();
-    } else addGeneratedClip(chartAsset, 'chart', chart);
+    } else if (!(await addGeneratedClip(chartAsset, 'chart', chart))) return;
     chartDialog.close();
   } catch (error) { $('chartStatus').textContent = error.message; }
   finally { apply.disabled = false; }

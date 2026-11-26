@@ -287,7 +287,7 @@ async function renderBatch(folder) {
         count++;
       } catch (error) {
         signal.throwIfAborted();
-        errors.push('Fila ' + (index + 1) + ' · ' + error.message);
+        errors.push('Fila ' + (index + 1) + ' · ' + exportErrorMessage(error));
       } finally {
         signal.removeEventListener('abort', abortRender);
       }

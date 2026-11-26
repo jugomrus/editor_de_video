@@ -213,7 +213,7 @@ async function inspectVideoFrameRate(file) {
 }
 
 function sourceFrameRate(rate) {
-  return rate >= 1 && rate <= 240 ? Math.round(rate * 1000) / 1000 : undefined;
+  return rate >= 1 && rate <= 240 ? standardFrameRate(rate) : undefined;
 }
 
 async function readFileMedia(file, url) {
@@ -223,4 +223,15 @@ async function readFileMedia(file, url) {
     if (frameRate) media.frameRate = frameRate;
   }
   return media;
+}
+
+function confirmMontageExtension(end) {
+  const dialog = $('extendMontageDialog');
+  if (dialog.open) return Promise.resolve(false);
+  pause();
+  $('extendMontageMessage').textContent = 'El montaje pasará de ' + previewClockText(duration()) +
+    ' a ' + previewClockText(end) + '.';
+  dialog.returnValue = 'cancel';
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'apply'), { once: true }));
 }

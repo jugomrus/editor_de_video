@@ -45,14 +45,13 @@ function drawGeneratedSample(canvas, surface, opacity = 1, transform = defaultTr
   context.restore();
 }
 
-function addGeneratedClip(asset, property, value, { start = state.time, length, ...fields } = {}) {
+async function addGeneratedClip(asset, property, value, { start = state.time, length, ...fields } = {}) {
   start = Math.max(0, start);
   const end = duration();
   const defaultLength = end > start ? Math.min(assetLength(asset), end - start) : assetLength(asset);
   length = Math.min(length ?? defaultLength, maxTimeline - start, asset.duration);
   if (length <= epsilon) { notice('Mueve el cursor a un punto anterior para añadir el clip.'); return null; }
-  if (end > 0 && start + length > end + epsilon &&
-      !confirm('Este clip amplía el montaje hasta ' + previewClockText(start + length) + '. ¿Añadirlo?')) return null;
+  if (end > 0 && start + length > end + epsilon && !(await confirmMontageExtension(start + length))) return null;
   const clip = fitClipAnimations({ id: id(), asset: asset.id, start, offset: 0, length, track: 0, [property]: value, ...fields });
   // Reutiliza una pista libre por encima de las capas que coinciden en el tiempo.
   const overlap = state.clips.filter(item => kindOf(item) === 'video' && item.start < endOf(clip) - epsilon && endOf(item) > start + epsilon);

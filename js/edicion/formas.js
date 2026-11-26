@@ -163,7 +163,7 @@ shapeForm.oninput = event => {
   }
   drawShapeSample();
 };
-shapeForm.onsubmit = event => {
+shapeForm.onsubmit = async event => {
   event.preventDefault();
   const shape = formShape();
   if (!validClipShape(shape)) {
@@ -176,10 +176,7 @@ shapeForm.onsubmit = event => {
     render();
   } else {
     const animIn = selectedShapePreset === 'progress' ? { type: 'grow', duration: 0.6, ease: 'smooth' } : undefined;
-    if (!addGeneratedClip(shapeAsset, 'shape', shape, animIn ? { animIn } : {})) {
-      $('shapeStatus').textContent = 'Mueve el cursor a un punto anterior para añadir la forma.';
-      return;
-    }
+    if (!(await addGeneratedClip(shapeAsset, 'shape', shape, animIn ? { animIn } : {}))) return;
   }
   shapeDialog.close();
 };

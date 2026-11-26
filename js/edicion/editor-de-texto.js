@@ -13,6 +13,7 @@ function formTextStyle() {
     text[key] = typeof fallback === 'boolean' ? input.checked :
       typeof fallback === 'number' ? Number(input.value) : input.value;
   }
+  if (textFields.namedItem('fitVertical').checked) text.fitVertical = true;
   text.family = text.family.trim();
   const imported = [...projectTextFonts.values()].find(font => importedFontLabel(font) === text.family);
   if (imported) text.family = imported.id;
@@ -75,6 +76,7 @@ function openTextEditor(clip = null, preset = false) {
     if (field.type === 'checkbox') field.checked = value;
     else field.value = value;
   }
+  textFields.namedItem('fitVertical').checked = clip ? Boolean(style.fitVertical) : preset;
   loadTextAnimationForm(clip?.textAnim);
   $('textTemplateField').value = '';
   $('textTemplateTarget').value = 'value';
@@ -98,7 +100,7 @@ function addTextClip(text, textAnim, title = false) {
 }
 $('addLowerThird').onclick = () => openTextEditor(null, true);
 
-textForm.addEventListener('submit', event => {
+textForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || $('applyText').disabled) return;
   const text = formTextStyle();
@@ -113,6 +115,7 @@ textForm.addEventListener('submit', event => {
   }
   if (editingTextClip) {
     if (Object.keys(defaultText).some(key => editingTextClip.text[key] !== text[key]) ||
+        Boolean(editingTextClip.text.fitVertical) !== Boolean(text.fitVertical) ||
         JSON.stringify(textAnim) !== JSON.stringify(editingTextClip.textAnim)) {
       recordEdit();
       editingTextClip.text = text;
@@ -120,10 +123,7 @@ textForm.addEventListener('submit', event => {
       else delete editingTextClip.textAnim;
       render();
     }
-  } else if (!addTextClip(text, textAnim, lowerThird)) {
-    $('textError').textContent = 'No se añadió el texto. Comprueba la posición del cursor y la duración del montaje.';
-    return;
-  }
+  } else if (!(await addTextClip(text, textAnim, lowerThird))) return;
   textDialog.close();
   notice(editingTextClip ? 'Texto actualizado.' : 'Texto añadido. Puedes moverlo directamente sobre la vista previa.');
 });

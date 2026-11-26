@@ -80,3 +80,10 @@
 #exportCanvas{max-height:45dvh}
 
 .previewFullscreenFallback{position:fixed;inset:0;z-index:30;border-radius:0}
+
+#textDialog{overflow:hidden}
+#textForm{grid-template-rows:auto minmax(0,1fr) auto auto;max-height:calc(100dvh - 72px)}
+#textEditorScroll{min-height:0;overflow:auto;align-items:start;overscroll-behavior:contain;padding:2px 4px 2px 2px}
+#textError{grid-row:3}
+#textForm > .actions{grid-row:4;padding-top:8px;border-top:1px solid var(--line)}
+#textSample{width:auto;height:auto;max-width:100%;max-height:min(30dvh,270px);object-fit:contain}

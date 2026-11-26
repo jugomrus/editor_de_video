@@ -328,7 +328,7 @@
 <dialog class="editorDialog wideDialog" id="textDialog" aria-labelledby="textDialogTitle">
   <form id="textForm">
     <h2 id="textDialogTitle">Añadir texto</h2>
-    <div class="textEditorLayout">
+    <div class="textEditorLayout" id="textEditorScroll">
       <div class="textEditorPreview">
         <label class="exportFormat">Texto <textarea name="value" rows="4" maxlength="1500" required></textarea></label>
         <details class="fieldInsert"><summary>Insertar campo</summary><div class="dialogStack"><label class="exportFormat">Nombre de la columna <input id="textTemplateField" maxlength="40" list="templateColumns"></label><label class="exportFormat">Insertar en <select id="textTemplateTarget"><option value="value">Texto</option><option value="animFrom">Contador · Desde</option><option value="animTo">Contador · Hasta</option></select></label><button type="button" id="insertTextField">Insertar</button><small class="hint">Cada fila sustituye el campo por su valor al generar vídeos desde datos.</small></div></details><datalist id="templateColumns"></datalist>
@@ -401,7 +401,7 @@
         </div>
         <div class="actions textChecks" role="group" aria-label="Efectos de texto">
           <label><input name="background" type="checkbox"> Mostrar fondo</label>
-          <label><input name="shadow" type="checkbox"> Mostrar sombra</label>
+          <label><input name="shadow" type="checkbox"> Mostrar sombra</label><label><input name="fitVertical" type="checkbox"> Ajustar texto en vertical</label>
         </div>
       </div>
     </div>
@@ -477,7 +477,7 @@
   <form id="removeEffectsForm"><h2 id="removeEffectsTitle">Quitar efectos</h2><p class="hint">Marca los efectos que quieres retirar de los clips seleccionados o de sus cortes.</p><div id="effectsToRemove" class="dialogStack"></div>
     <div class="actions"><button type="button" id="cancelRemoveEffects">Cancelar</button><button type="submit" class="primary" id="applyRemoveEffects" disabled>Quitar seleccionados</button></div>
   </form></dialog>
-<dialog class="editorDialog" id="positionDialog" aria-labelledby="positionTitle"><form id="positionForm"><h2 id="positionTitle">Posición del clip</h2><label class="exportFormat">Posición predefinida <select id="positionPreset"><option value="">Personalizada</option><option value="top">Arriba</option><option value="center">Centrada</option><option value="lower">Tercio inferior</option></select></label><div class="dialogGrid"><label class="exportFormat">Centro horizontal (%) <input id="positionX" type="number" min="0" max="100" step="any" required></label><label class="exportFormat">Centro vertical (%) <input id="positionY" type="number" min="0" max="100" step="any" required></label></div><p class="hint" id="positionHint">Los porcentajes se miden desde la izquierda y desde arriba.</p><div class="actions"><button type="button" id="cancelPosition">Cancelar</button><button class="primary">Aplicar</button></div></form></dialog>
+<dialog class="editorDialog" id="extendMontageDialog" aria-labelledby="extendMontageTitle"><form method="dialog"><h2 id="extendMontageTitle">Ampliar el montaje</h2><p id="extendMontageMessage"></p><div class="actions"><button value="cancel" autofocus>Cancelar</button><button class="primary" value="apply">Ampliar montaje</button></div></form></dialog><dialog class="editorDialog" id="positionDialog" aria-labelledby="positionTitle"><form id="positionForm"><h2 id="positionTitle">Posición del clip</h2><label class="exportFormat">Posición predefinida <select id="positionPreset"><option value="">Personalizada</option><option value="top">Arriba</option><option value="center">Centrada</option><option value="lower">Tercio inferior</option></select></label><div class="dialogGrid"><label class="exportFormat">Centro horizontal (%) <input id="positionX" type="number" min="0" max="100" step="any" required></label><label class="exportFormat">Centro vertical (%) <input id="positionY" type="number" min="0" max="100" step="any" required></label></div><p class="hint" id="positionHint">Los porcentajes se miden desde la izquierda y desde arriba.</p><div class="actions"><button type="button" id="cancelPosition">Cancelar</button><button class="primary">Aplicar</button></div></form></dialog>
 <dialog class="editorDialog" id="endingFadeDialog" aria-labelledby="endingFadeTitle"><form id="endingFadeForm"><h2 id="endingFadeTitle">Fundido final a negro</h2><p class="hint">Oscurece todas las capas de vídeo al final del montaje. El audio conserva sus propios fundidos.</p><label class="exportFormat">Duración (s) <input id="endingFadeSeconds" type="number" min="0.1" max="30" step="any" required></label><div class="actions"><button type="button" id="cancelEndingFade">Cancelar</button><button type="button" id="removeEndingFade">Quitar fundido</button><button class="primary">Aplicar</button></div></form></dialog>
 <dialog class="editorDialog" id="exportDialog" aria-labelledby="exportTitle">
   <h2 id="exportTitle">Exportar montaje</h2>

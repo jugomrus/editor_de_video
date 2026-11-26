@@ -6,11 +6,24 @@ const evenExportSize = value => Math.max(2, 2 * Math.round(value / 2));
 const hasVideoDimensions = media =>
   [media?.videoWidth, media?.videoHeight].every(value => Number.isSafeInteger(value) && value > 0);
 
+const standardFrameRates = [24, 25, 30, 60];
+function standardFrameRate(rate) {
+  if (!Number.isFinite(rate) || rate <= 0) return 30;
+  return standardFrameRates.reduce((nearest, fps) => Math.abs(fps - rate) < Math.abs(nearest - rate) ? fps : nearest);
+}
+
+function exportErrorMessage(error) {
+  if (/invalid video frame rate|frame rate.*positive integer/i.test(error.message)) {
+    return 'El formato necesita una frecuencia compatible. En Formato de salida → Fotogramas por segundo, elige 24, 25, 30 o 60 fps y vuelve a exportar.';
+  }
+  return error.message;
+}
+
 function readExportSettings() {
   const orientation = $('exportOrientation').value;
   const resolution = $('exportResolution').value;
   const fit = $('exportFit').value;
-  const frameRate = Number($('exportFrameRate').value) || exportReferenceAsset()?.frameRate || 30;
+  const frameRate = standardFrameRate(Number($('exportFrameRate').value) || exportReferenceAsset()?.frameRate);
   if (resolution !== 'custom') return { orientation, resolution, fit, frameRate };
 
   const width = Number($('exportWidth').value), height = Number($('exportHeight').value);

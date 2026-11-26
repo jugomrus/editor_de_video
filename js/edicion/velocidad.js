@@ -51,7 +51,7 @@ function updateClipRateInputs(field) {
   other.value = Number.isFinite(value) && value > 0 ? clipRateValue(value) : '';
 }
 
-function applyClipRate(event) {
+async function applyClipRate(event) {
   event.preventDefault();
   if (busy || !rateClip || !state.clips.includes(rateClip)) return;
   if (!rateField) { clipRateDialog.close(); return; }
@@ -65,7 +65,7 @@ function applyClipRate(event) {
     }
     if (Math.abs(length - rateClip.length) <= epsilon) { clipRateDialog.close(); return; }
     if (endOf(change) > duration() + epsilon &&
-        !confirm('Este cambio amplía el montaje hasta ' + previewClockText(endOf(change)) + '. ¿Aplicarlo?')) return;
+        !(await confirmMontageExtension(endOf(change)))) return;
     recordEdit();
     clipRateDialog.close();
     editClips(state.clips.map(clip => clip.id === change.id ? change : clip), 'Duración actualizada.');

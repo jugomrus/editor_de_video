@@ -8,6 +8,7 @@ function hasFrameEncoder() {
 }
 
 function canUseWebCodecs(width, height, frameRate, extension, audio) {
+  frameRate = standardFrameRate(frameRate);
   if (!hasFrameEncoder() || (audio && (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function' ||
       typeof AudioWorkletNode !== 'function' || !mp3AudioContext()))) return Promise.resolve(null);
   const key = [width, height, frameRate, extension, audio].join(':');
@@ -71,7 +72,7 @@ function createFrameMuxer(extension, config) {
   const library = mp4 ? Mp4Muxer : WebMMuxer;
   const target = new library.ArrayBufferTarget();
   const video = { codec: mp4 ? 'avc' : config.video.codec === 'vp8' ? 'V_VP8' : 'V_VP9',
-    width: config.video.width, height: config.video.height, frameRate: config.video.framerate };
+    width: config.video.width, height: config.video.height, frameRate: standardFrameRate(config.video.framerate) };
   const audioOptions = config.audio && { codec: mp4 ? config.audio.codec === 'opus' ? 'opus' : 'aac' : 'A_OPUS',
     sampleRate: frameAudioRate, numberOfChannels: 2 };
   const muxer = new library.Muxer({ target, video, ...(audioOptions ? { audio: audioOptions } : {}),

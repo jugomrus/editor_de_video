@@ -22,6 +22,7 @@ function validClipText(text, fonts) {
     (!/^Fuente_/i.test(text.family) || fonts.has(text.family)) &&
     Object.entries(textRanges).every(([key, [min, max]]) => Number.isFinite(text[key]) && text[key] >= min && text[key] <= max) &&
     Object.entries(textChoices).every(([key, options]) => options.includes(text[key])) &&
+    (text.fitVertical === undefined || typeof text.fitVertical === 'boolean') &&
     ['italic', 'underline', 'strike', 'background', 'shadow'].every(key => typeof text[key] === 'boolean') &&
     ['color', 'strokeColor', 'backgroundColor', 'shadowColor'].every(key => typeof text[key] === 'string' && /^#[\da-f]{6}$/i.test(text[key])));
 }
@@ -40,7 +41,7 @@ function wrapTextLines(value, maxWidth, measure) {
   const lines = [];
   for (const paragraph of value.split(/\r?\n/)) {
     let line = '';
-    for (const word of paragraph.match(/\S+\s*|\s+/g) ?? []) {
+    for (const word of paragraph.match(/\S+(?:[ \t]+·[ \t]+\S+)?[ \t]*|[ \t]+/g) ?? []) {
       if (line && measure((line + word).trimEnd()) > maxWidth) {
         lines.push(line.trimEnd());
         line = '';
@@ -75,15 +76,34 @@ function textLayout(text, frameWidth, frameHeight, maxLines = Infinity) {
   const cached = textLayouts.get(text);
   if (cached?.aspect === aspect && cached.maxLines === maxLines) return cached;
   const context = element('canvas').getContext('2d');
-  setTextPen(context, text);
   const value = text.casing === 'upper' ? text.value.toLocaleUpperCase() :
     text.casing === 'lower' ? text.value.toLocaleLowerCase() : text.value;
   const measure = line => context.measureText(line).width;
-  const padding = Math.ceil((text.background ? text.padding : 0) + text.stroke + (text.shadow ? 16 : 0) + text.size * 0.23);
-  const shortEdge = 1080;
-  const logicalWidth = shortEdge * Math.max(1, aspect);
-  const maxWidth = Math.max(32, logicalWidth * text.maxWidth / 100 - 2 * padding);
-  const lines = wrapTextLines(value, maxWidth, measure);
+  const logicalWidth = 1080 * Math.max(1, aspect);
+  const original = text;
+  let padding, lines;
+  function wrapAt(size) {
+    text = size === original.size ? original : { ...original, size };
+    setTextPen(context, text);
+    padding = Math.ceil((text.background ? text.padding : 0) + text.stroke + (text.shadow ? 16 : 0) + text.size * 0.23);
+    const width = Math.max(32, logicalWidth * text.maxWidth / 100 - 2 * padding);
+    lines = wrapTextLines(value, width, measure);
+  }
+  wrapAt(original.size);
+  if (original.fitVertical && aspect < 1) {
+    const target = Math.max(2, value.split(/\r?\n/).length);
+    const minimum = Math.min(original.size, 28);
+    if (lines.length > target && original.size > minimum) {
+      let low = minimum, high = Math.floor(original.size);
+      while (high - low > 1) {
+        const size = Math.floor((low + high) / 2);
+        wrapAt(size);
+        if (lines.length <= target) low = size;
+        else high = size;
+      }
+      wrapAt(low);
+    }
+  }
   if (lines.length > maxLines) {
     lines.length = maxLines;
     let last = lines.at(-1);
@@ -113,7 +133,7 @@ function textLayout(text, frameWidth, frameHeight, maxLines = Infinity) {
     return { line, x, y, width: widths[index], glyphs, first, words };
   });
   const layout = { text, aspect, maxLines, width, height, rasterScale, rows, graphemeCount: graphemeIndex, wordCount: wordIndex };
-  textLayouts.set(text, layout);
+  textLayouts.set(original, layout);
   return layout;
 }
 
@@ -124,17 +144,27 @@ function drawTextLayout(context, layout, animation, elapsed) {
   canvas.height = Math.max(1, Math.ceil(height * rasterScale));
   context.scale(rasterScale, rasterScale);
   setTextPen(context, text);
+  const progress = (index = 0) => animation ? clampComposition(easings[animation.ease](
+    clampComposition((elapsed - index * (animation.stagger ?? 0)) / animation.duration, 0, 1)), 0, 1) : 1;
+  const revealed = animation?.type === 'typewriter' ? Math.floor(progress() * graphemeCount) : graphemeCount;
   if (text.background) {
+    let opacity = 1;
+    if (animation?.type === 'words') {
+      opacity = rows.reduce((sum, row) => sum + row.words.reduce((total, word) => total + progress(word.index), 0), 0) /
+        Math.max(1, layout.wordCount);
+    } else if (animation?.type === 'lines') {
+      const visible = rows.filter(row => row.line.trim());
+      opacity = rows.reduce((sum, row, index) => sum + (row.line.trim() ? progress(index) : 0), 0) / Math.max(1, visible.length);
+    } else if (animation?.type === 'typewriter') opacity = revealed / Math.max(1, graphemeCount);
+    context.globalAlpha = opacity;
     context.fillStyle = text.backgroundColor;
     context.fillRect(0, 0, width, height);
+    context.globalAlpha = 1;
   }
   context.fillStyle = text.color;
   context.strokeStyle = text.strokeColor;
   context.lineWidth = text.stroke * 2;
   context.lineJoin = 'round';
-  const progress = (index = 0) => animation ? clampComposition(easings[animation.ease](
-    clampComposition((elapsed - index * (animation.stagger ?? 0)) / animation.duration, 0, 1)), 0, 1) : 1;
-  const revealed = animation?.type === 'typewriter' ? Math.floor(progress() * graphemeCount) : graphemeCount;
   const paint = (line, x, y, width, opacity = 1) => {
     if (!line || opacity <= 0) return;
     context.globalAlpha = opacity;
