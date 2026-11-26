@@ -142,12 +142,14 @@ function openVisualAdjustment(clip, key) {
   canvas.setAttribute('aria-label', 'Vista previa del ajuste');
   const controls = element('div', 'dialogGrid');
   const actions = element('div', 'actions');
+  const footer = element('div', 'adjustmentActions');
   const status = element('p', 'hint', 'Preparando fotograma…');
   status.setAttribute('role', 'status');
   const inputs = {};
   const initial = clip[key] ?? defaults;
   const time = clampComposition(state.time, clip.start, Math.max(clip.start, endOf(clip) - 1 / outputFrameRate));
-  let media, comparing = false;
+  let media, comparing = false, presetSize;
+  let manualSize = initial.format === 'manual' ? { width: initial.width, height: initial.height } : fullCrop;
   if (!isColor) {
     inputs.format = element('select');
     inputs.format.replaceChildren(...Object.entries(cropFormats).map(([id, label]) => new Option(label, id)));
@@ -165,13 +167,49 @@ function openVisualAdjustment(clip, key) {
     controls.append(field);
     return input;
   }
-  const value = () => Object.fromEntries(Object.entries(inputs).map(([name, input]) =>
-    [name, name === 'format' ? input.value : input.valueAsNumber]));
+  if (!isColor) {
+    presetSize = element('input');
+    Object.assign(presetSize, { type: 'number', min: 5, max: 100, step: 'any', required: true, value: 100 });
+    adjustmentField('Tamaño del recorte (%)', presetSize);
+    const full = clipCropBounds({ ...fullCrop, format: initial.format }, asset);
+    const current = clipCropBounds(initial, asset);
+    if (initial.format !== 'manual' && full && current) presetSize.value = clampComposition(100 * current.w / full.w, 5, 100);
+  }
+  const value = () => {
+    const result = Object.fromEntries(Object.entries(inputs).map(([name, input]) =>
+      [name, name === 'format' ? input.value : input.valueAsNumber]));
+    if (presetSize && result.format !== 'manual') result.width = result.height = presetSize.valueAsNumber;
+    return result;
+  };
+  let formatShown = initial.format;
+  function updateCropReadout() {
+    const preset = inputs.format.value !== 'manual';
+    const changedFormat = formatShown !== inputs.format.value;
+    presetSize.parentElement.hidden = !preset;
+    presetSize.disabled = !preset;
+    inputs.width.readOnly = inputs.height.readOnly = preset;
+    if (preset) {
+      const crop = presetSize.checkValidity() ? clipCropBounds(value(), media ?? asset) : null;
+      inputs.width.value = crop ? +(100 * crop.w / crop.width).toFixed(2) : '';
+      inputs.height.value = crop ? +(100 * crop.h / crop.height).toFixed(2) : '';
+    } else if (changedFormat) {
+      inputs.width.value = manualSize.width;
+      inputs.height.value = manualSize.height;
+    } else if (inputs.width.checkValidity() && inputs.height.checkValidity()) {
+      manualSize = { width: inputs.width.valueAsNumber, height: inputs.height.valueAsNumber };
+    }
+    formatShown = inputs.format.value;
+  }
   const fill = data => {
     for (const [name, input] of Object.entries(inputs)) input.value = data[name];
+    if (presetSize) {
+      presetSize.value = 100;
+      manualSize = fullCrop;
+    }
     redraw();
   };
   function redraw() {
+    if (!isColor) updateCropReadout();
     if (!media || !form.checkValidity()) return;
     const changes = value();
     let settings;
@@ -191,6 +229,7 @@ function openVisualAdjustment(clip, key) {
     compare.setAttribute('aria-pressed', String(comparing));
     redraw();
   });
+  compare.classList.add('compareAdjustment');
   compare.setAttribute('aria-pressed', 'false');
   const automatic = effectAction('Automático', () => { if (media) fill(autoClipColor(media)); });
   automatic.disabled = true;
@@ -203,9 +242,10 @@ function openVisualAdjustment(clip, key) {
   if (isColor) actions.append(automatic);
   actions.append(effectAction('Restablecer', () => fill(defaults)));
   if (clip[key]) actions.append(remove);
-  actions.append(apply);
-  form.append(canvas, controls, status, actions);
+  footer.append(actions, apply);
+  form.append(canvas, controls, status, footer);
   form.oninput = form.onchange = redraw;
+  redraw();
   form.onsubmit = event => {
     event.preventDefault();
     const next = value();
@@ -236,45 +276,58 @@ function openVisualAdjustment(clip, key) {
   }).catch(error => { if (!controller.signal.aborted) status.textContent = error.message; });
 }
 
-async function captureClipPng() {
-  if (busy) return;
-  const selected = visualMediaClip();
-  const clip = state.source ? null : selected ?? currentClip();
-  const asset = assetOf(state.source ?? clip?.asset);
-  if (!asset?.url || !['video', 'image'].includes(asset.kind)) {
-    notice('Selecciona un vídeo o una imagen para capturar un fotograma.');
+async function capturePreviewPng() {
+  const button = $('captureClip');
+  if (busy || button.disabled) return;
+  const original = assetOf(state.source);
+  const time = original ? sourceTime : state.time;
+  const clips = original ? [] : compositionClipsAt(time);
+  if (original ? !original.url || !['video', 'image'].includes(original.kind) : !clips.length) {
+    notice('Sitúa el cursor donde se vea una imagen en la vista previa para capturarla.');
     return;
   }
-  if (clip && (state.time < clip.start || state.time >= endOf(clip))) {
-    notice('Sitúa el cursor dentro del clip seleccionado para capturar el fotograma.');
-    return;
-  }
-  const time = state.source ? sourceTime : state.time;
-  const sample = clip ?? { asset: asset.id, track: 0, start: 0, offset: 0, length: asset.duration };
   pause();
   syncPreview();
   const canvas = element('canvas');
   const controller = new AbortController();
-  const button = $('captureClip');
+  const readers = [];
   button.disabled = true;
   try {
-    const settings = clip ? readExportSettings() : { orientation: 'original', fit: 'contain' };
-    if (!clip && hasVideoDimensions(asset)) {
-      canvas.width = asset.videoWidth;
-      canvas.height = asset.videoHeight;
-    } else sizeExportCanvas(canvas, clip ? exportReferenceAsset() : asset, settings);
-    await withClipFrame(sample, asset, time, controller.signal, media => {
-      drawExportFrame(canvas.getContext('2d'), canvas, [{ clip: sample, asset, media }], settings.fit, time,
-        settings.frameRate, { isolated: true });
-    });
+    const context = canvas.getContext('2d');
+    if (original) {
+      const clip = { asset: original.id, track: 0, start: 0, offset: 0, length: original.duration };
+      await withClipFrame(clip, original, time, controller.signal, media => {
+        canvas.width = media.naturalWidth || media.videoWidth;
+        canvas.height = media.naturalHeight || media.videoHeight;
+        context.drawImage(media, 0, 0);
+      });
+    } else {
+      const settings = readExportSettings();
+      sizeExportCanvas(canvas, exportReferenceAsset(), settings);
+      const layers = await Promise.all(clips.map(async clip => {
+        const asset = assetOf(clip.asset);
+        if (isGeneratedClip(clip)) return { clip, asset, media: null };
+        const reader = createExportReader({ clip, asset, offset: Math.max(0, clipSourceTime(clip, time)) }, null, controller.signal);
+        readers.push(reader);
+        await reader.prepared;
+        if (reader.error) throw reader.error;
+        return { clip, asset, media: reader.media };
+      }));
+      drawExportFrame(context, canvas, layers, settings.fit, time, settings.frameRate);
+    }
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('No se pudo generar el PNG.');
-    downloadLocalFile(blob, asset.name.replace(/\.[^.]+$/, '') + '_fotograma_' + Math.round(time * 1000) + 'ms.png');
-    notice('Fotograma guardado como PNG.');
+    const name = original?.name.replace(/\.[^.]+$/, '') ?? ($('projectName').value.trim() || 'Proyecto');
+    downloadLocalFile(blob, name + '_fotograma_' + Math.round(time * 1000) + 'ms.png');
+    notice('Fotograma de la vista previa guardado como PNG.');
   } catch (error) { notice(error.message); }
-  finally { button.disabled = false; }
+  finally {
+    controller.abort();
+    for (const reader of readers) reader.dispose();
+    button.disabled = false;
+  }
 }
 
 $('adjustClipColor').onclick = () => openVisualAdjustment(visualMediaClip(), 'color');
 $('cropClipImage').onclick = () => openVisualAdjustment(visualMediaClip(), 'crop');
-$('captureClip').onclick = captureClipPng;
+$('captureClip').onclick = capturePreviewPng;

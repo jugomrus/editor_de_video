@@ -1,6 +1,7 @@
 'use strict';
 
-const defaultDucking = { reduction: 12, threshold: -37 };
+const defaultDucking = { reduction: 12, threshold: -37, hold: 0.55 };
+const duckAttack = 0.09, duckRelease = 0.38;
 let previewDuckingDraft;
 let previewDucking = new Map();
 
@@ -9,7 +10,8 @@ function validDucking(clip, kind) {
   return effect === undefined || (kind === 'audio' && effect &&
     typeof effect.track === 'string' && effect.track.length <= 80 &&
     Number.isInteger(effect.reduction) && effect.reduction >= 3 && effect.reduction <= 36 &&
-    Number.isInteger(effect.threshold) && effect.threshold >= -60 && effect.threshold <= -15);
+    Number.isInteger(effect.threshold) && effect.threshold >= -60 && effect.threshold <= -15 &&
+    (effect.hold === undefined || (Number.isFinite(effect.hold) && effect.hold >= 0 && effect.hold <= 2)));
 }
 
 function selectedMusicClip(clips = selectedClips()) {
@@ -25,8 +27,9 @@ async function prepareDucking(clips, signal, report, draft) {
     if (!settings) continue;
     const voiceTrack = draft?.clip === music ? draft.track : state.tracks.findIndex(track => track.duckingId === settings.track);
     if (voiceTrack < 0 || voiceTrack === music.track || state.tracks[voiceTrack]?.muted) continue;
-    const voices = state.clips.filter(voice => voice.track === voiceTrack && voice.start < endOf(music) + 0.09 &&
-      endOf(voice) > music.start - 0.38 && (voice.volumeKeys?.length
+    const hold = settings.hold ?? defaultDucking.hold;
+    const voices = state.clips.filter(voice => voice.track === voiceTrack && voice.start < endOf(music) + duckAttack &&
+      endOf(voice) > music.start - hold - duckRelease && (voice.volumeKeys?.length
       ? voice.volumeKeys.some(key => key.volume > 0) : clipVolume(voice) > 0));
     const segments = [];
     for (const voice of voices) {
@@ -43,7 +46,7 @@ async function prepareDucking(clips, signal, report, draft) {
       segments.push({ clip: voice, levels: envelopes.get(asset) });
     }
     if (segments.length) effects.set(music.id, { minimum: dbToAmplitude(-settings.reduction),
-      threshold: dbToAmplitude(settings.threshold), segments });
+      threshold: dbToAmplitude(settings.threshold), hold, segments });
   }
   return effects;
 }
@@ -51,21 +54,23 @@ async function prepareDucking(clips, signal, report, draft) {
 const voiceWindow = 0.04;
 function duckingGain(effect, time) {
   if (!effect) return 1;
+  const hold = effect.hold ?? defaultDucking.hold;
+  const recovery = hold + duckRelease;
   let amount = 0;
   for (const { clip, levels } of effect.segments) {
-    if (time < clip.start - 0.08 || time > endOf(clip) + 0.36) continue;
+    if (time < clip.start - duckAttack || time > endOf(clip) + recovery) continue;
     const rate = clipRate(clip);
     const current = clipSourceTime(clip, time);
     const first = Math.ceil(clip.offset / voiceWindow - epsilon);
     const last = Math.floor((clip.offset + clipSourceLength(clip)) / voiceWindow - epsilon);
-    const from = Math.max(first, Math.floor((current - 0.36 * rate) / voiceWindow));
-    const to = Math.min(last, Math.floor((current + 0.08 * rate) / voiceWindow));
+    const from = Math.max(first, Math.floor((current - recovery * rate) / voiceWindow));
+    const to = Math.min(last, Math.floor((current + duckAttack * rate) / voiceWindow));
     for (let i = from; i <= to; i++) {
       const moment = clipTimelineTime(clip, (i + 0.5) * voiceWindow);
       const level = levels[i] * clipAudioGain(clip, moment) * enhancementGain(clip);
       if (!(level > effect.threshold)) continue;
       const distance = moment - time;
-      amount = Math.max(amount, clampComposition(1 - Math.max(distance / 0.09, -distance / 0.38), 0, 1));
+      amount = Math.max(amount, clampComposition(1 - Math.max(distance / duckAttack, (-distance - hold) / duckRelease), 0, 1));
     }
     if (amount === 1) break;
   }
@@ -117,14 +122,18 @@ function openDucking(clip) {
   };
   addField('Pista de voz', track);
   const fields = {};
-  for (const [key, label, min, max] of [['reduction', 'Reducción de la música (dB)', 3, 36], ['threshold', 'Umbral de voz (dB)', -60, -15]]) {
+  for (const [key, label, min, max, step] of [
+    ['reduction', 'Reducción de la música (dB)', 3, 36, 1],
+    ['threshold', 'Umbral de voz (dB)', -60, -15, 1],
+    ['hold', 'Espera antes de recuperar (s)', 0, 2, 0.05],
+  ]) {
     const input = element('input');
-    Object.assign(input, { type: 'number', min, max, step: 1, required: true, value: clip.ducking?.[key] ?? defaultDucking[key] });
+    Object.assign(input, { type: 'number', min, max, step, required: true, value: clip.ducking?.[key] ?? defaultDucking[key] });
     addField(label, input);
     fields[key] = input;
   }
-  const values = () => ({ reduction: fields.reduction.valueAsNumber, threshold: fields.threshold.valueAsNumber });
-  const help = element('p', 'hint', 'Usa una pista con diálogo. El umbral mide la intensidad en las frecuencias de la voz.');
+  const values = () => Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.valueAsNumber]));
+  const help = element('p', 'hint', 'La espera mantiene la música atenuada durante las pausas breves. Después recupera su volumen gradualmente.');
   const status = element('p', 'hint');
   status.setAttribute('role', 'status');
   const actions = element('div', 'actions');

@@ -246,7 +246,7 @@
       <div id="library" aria-label="Archivos del proyecto"></div>
     </section>
     <section class="panel" id="previewPanel" aria-labelledby="previewTitle">
-      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="captureClip">Capturar PNG</button><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
+      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="captureClip" title="Guardar el fotograma visible del montaje como PNG">Capturar PNG</button><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
       <div class="stage" id="previewStage">
         <div class="stageFrame" id="previewFrame">
           <video id="video" playsinline preload="metadata" hidden aria-label="Reproductor de vídeo"></video>
@@ -283,7 +283,7 @@
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
       <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
     </div>
-    <div id="scroller"><div id="board"></div></div>
+    <div id="scroller" tabindex="-1"><div id="board"></div></div>
     <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>
   </section>
   <p id="status" class="hint" role="status"></p>

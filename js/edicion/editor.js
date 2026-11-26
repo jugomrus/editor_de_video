@@ -177,8 +177,10 @@ function renderLibrary() {
     title.title = asset.name + ' · Reproducir archivo original';
     title.disabled = !asset.url;
     const track = trackFor(asset);
-    const add = makeButton('＋ Añadir', () => insertClip(asset.id, track));
-    add.title = track < 0 ? 'Crear una pista de ' + (asset.kind === 'audio' ? 'audio' : 'vídeo') : 'Añadir a ' + state.tracks[track].name;
+    const standaloneAudio = asset.kind === 'audio';
+    const add = makeButton('＋ Añadir', () => standaloneAudio ? addStandaloneAudio(asset) : insertClip(asset.id, trackFor(asset)));
+    add.title = standaloneAudio ? 'Añadir al inicio en una pista de audio propia' :
+      track < 0 ? 'Crear una pista de vídeo' : 'Añadir a ' + state.tracks[track].name;
     add.disabled = !asset.url;
     const length = assetLength(asset);
     const info = element('div', 'assetInfo', trackTypes[asset.kind] + ' · ' + clockText(length) + ' · ');
@@ -212,9 +214,9 @@ function removeLibraryAsset(asset) {
   state.assets.splice(index, 1);
   editClips(state.clips.filter(clip => !ids.has(clip.id)), 'Archivo retirado de la biblioteca. Puedes deshacerlo.');
 }
-function insertClip(assetId, track, start) {
+function insertClip(assetId, track, start, { length: requestedLength, standaloneAudio } = {}) {
   const asset = assetOf(assetId);
-  if (!asset?.url) return;
+  if (busy || !asset?.url) return;
   const kind = asset.kind === 'audio' ? 'audio' : 'video';
   if (track >= 0 && asset.kind !== 'video' && state.tracks[track].kind !== kind) {
     notice('Coloca el archivo en una pista compatible.'); return;
@@ -224,22 +226,23 @@ function insertClip(assetId, track, start) {
   }
   const tail = clipsOn(track).reduce((max, clip) => Math.max(max, endOf(clip)), 0);
   const position = start ?? tail;
-  const length = assetLength(asset);
+  const length = requestedLength ?? assetLength(asset);
   if (position + length > maxTimeline || clipsOn(track).some(c => c.start < position + length - epsilon && endOf(c) > position + epsilon)) {
     notice('Ese tramo de la pista está ocupado o queda fuera de la línea de tiempo.'); return;
   }
   recordEdit();
   if (track < 0) track = appendTrack(kind);
-  const { clip, audio } = placeClip(asset, track, position);
+  if (standaloneAudio) state.tracks[track].standaloneAudio = true;
+  const { clip, audio } = placeClip(asset, track, position, false, length);
   selectInsertedClip(clip);
-  if (audio) $('scroller').scrollTop = $('scroller').scrollHeight;
+  if (audio || standaloneAudio) $('scroller').scrollTop = $('scroller').scrollHeight;
   notice(audio ? 'Vídeo y audio añadidos y vinculados.' : 'Añadido a ' + state.tracks[track].name + ' · ' + asset.name);
 }
-function placeClip(asset, track, start, newAudioTrack = false) {
-  const clip = { id: id(), asset: asset.id, track, start, offset: 0, length: assetLength(asset) };
+function placeClip(asset, track, start, newAudioTrack = false, length = assetLength(asset)) {
+  const clip = { id: id(), asset: asset.id, track, start, offset: 0, length };
   const audio = state.tracks[track].kind === 'video' && asset.kind === 'video' && asset.hasAudio !== false;
   if (audio) {
-    let audioTrack = newAudioTrack ? -1 : state.tracks.findIndex((row, i) => row.kind === 'audio' && !row.muted &&
+    let audioTrack = newAudioTrack ? -1 : state.tracks.findIndex((row, i) => row.kind === 'audio' && !row.muted && !row.standaloneAudio &&
       canPlace([{ ...clip, track: i }]));
     if (audioTrack < 0) audioTrack = appendTrack('audio');
     clip.linkId = id();
@@ -263,8 +266,10 @@ function placeInPreview(assets, position) {
     if (position + length > maxTimeline) { skipped++; continue; }
     if (!first) recordEdit();
     let track;
-    if (asset.kind === 'audio') track = appendTrack('audio');
-    else {
+    if (asset.kind === 'audio') {
+      track = appendTrack('audio');
+      state.tracks[track].standaloneAudio = true;
+    } else {
       const initialTrack = state.clips.some(clip => kindOf(clip) === 'video') ? -1 :
         state.tracks.findIndex(row => row.kind === 'video' && row.name === 'Vídeo 1');
       track = initialTrack < 0 ? prependVisualTrack() : initialTrack;

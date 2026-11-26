@@ -49,8 +49,9 @@ $('seekExact').onsubmit = event => {
     exactTime.reportValidity();
     return;
   }
-  seek(seconds);
   const scroller = $('scroller');
+  scroller.focus({ preventScroll: true });
+  seek(seconds);
   const position = seconds * state.zoom;
   if (position < scroller.scrollLeft || position > scroller.scrollLeft + timelineViewportWidth()) {
     scroller.scrollLeft = Math.max(0, position - timelineViewportWidth() / 2);
@@ -235,4 +236,35 @@ function confirmMontageExtension(end) {
   dialog.returnValue = 'cancel';
   dialog.showModal();
   return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'apply'), { once: true }));
+}
+
+function addStandaloneAudio(asset) {
+  if (busy) return;
+  const videoEnd = state.clips.reduce((end, clip) => {
+    const source = assetOf(clip.asset);
+    return kindOf(clip) === 'video' && ['video', 'image'].includes(source?.kind) ? Math.max(end, endOf(clip)) : end;
+  }, 0);
+  const length = assetLength(asset);
+  const add = amount => insertClip(asset.id, -1, 0, { length: amount, standaloneAudio: true });
+  if (!videoEnd || length <= videoEnd + epsilon) { add(length); return; }
+
+  pause();
+  syncPreview();
+  const dialog = makeEditorDialog('Añadir audio al inicio');
+  const form = dialog.querySelector('form');
+  form.append(element('p', '', 'El audio se añadirá en una pista propia. Dura ' +
+    previewClockText(length) + ' y el vídeo termina en ' + previewClockText(videoEnd) + '.'));
+  const setting = element('label', 'actions');
+  const trim = element('input');
+  Object.assign(trim, { type: 'checkbox', checked: true });
+  setting.append(trim, element('span', '', 'Ajustar a la duración del vídeo'));
+  const actions = element('div', 'actions');
+  actions.append(effectAction('Cancelar', () => dialog.close()), element('button', 'primary', 'Añadir audio'));
+  form.append(setting, actions);
+  form.onsubmit = event => {
+    event.preventDefault();
+    dialog.close();
+    add(trim.checked ? videoEnd : length);
+  };
+  dialog.showModal();
 }

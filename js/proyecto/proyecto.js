@@ -47,7 +47,8 @@ function readProject(project) {
   const fontIds = new Set(fonts.map(font => font.id));
   const tracks = legacy ? project.tracks.map(name => makeTrack('video', name)) : project.tracks;
   if (!tracks.every(t => t && typeof t.name === 'string' && t.name.length <= 80 &&
-      (t.kind === 'video' || t.kind === 'audio') && typeof t.muted === 'boolean')) return null;
+      (t.kind === 'video' || t.kind === 'audio') && typeof t.muted === 'boolean' &&
+      (t.standaloneAudio === undefined || (t.kind === 'audio' && typeof t.standaloneAudio === 'boolean')))) return null;
   const assets = legacy ? project.assets.map(a => ({ ...a, kind: 'video' })) : project.assets;
   const byId = new Map(assets.map(asset => [asset?.id, asset]));
   if (byId.size !== assets.length || !assets.every(a => a && typeof a.id === 'string' &&
@@ -176,7 +177,7 @@ async function openProject(file, recovering = false, remember = true) {
     notice(assets.some(a => !a.url) ? message + ' Usa Vincular archivos si quedan medios pendientes.' : message);
     $('restoreRecovery').hidden = true;
     writeRecovery();
-    if (remember) rememberRecentProject(projectContents());
+    if (remember && !recovering) rememberRecentProject(projectContents(), file.name);
     opened = true;
     return true;
   } catch { notice('No se ha podido abrir el proyecto. Selecciona un JSON guardado con este editor.'); }

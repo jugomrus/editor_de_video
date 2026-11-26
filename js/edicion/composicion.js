@@ -158,12 +158,16 @@ function pauseCompositionLayers() {
   }
 }
 
-function syncComposition(force) {
-  const clips = state.source ? [] : state.clips.filter(clip => {
+function compositionClipsAt(time) {
+  return state.clips.filter(clip => {
     if (kindOf(clip) !== 'video' || (!isGeneratedClip(clip) && !assetOf(clip.asset)?.url)) return false;
     const range = effectClipRange(clip);
-    return range.start <= state.time && state.time < range.end;
+    return range.start <= time && time < range.end;
   }).sort((a, b) => b.track - a.track || a.start - b.start);
+}
+
+function syncComposition(force) {
+  const clips = state.source ? [] : compositionClipsAt(state.time);
   const primary = clips.find(clip => compositionLayers.get(clip.id)?.player === picture) ??
     clips.findLast(clip => assetOf(clip.asset).kind === 'video' && !compositionLayers.has(clip.id));
   const desired = new Map(clips.map(clip => [clip.id, clip === primary]));
