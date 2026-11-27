@@ -3,7 +3,7 @@
 const removableClipEffects = [
   ['color', 'Ajuste de color'],
   ['crop', 'Recorte y reencuadre'],
-  ['layout', 'Disposición', clip => clip.layout && layoutPresets[clip.layout.preset]],
+  ['layout', 'Disposición', clip => clipLayoutEffectLabel(clip)],
   ['reverse', 'Vídeo invertido'],
   ['ramp', 'Velocidad progresiva'],
   ['blurZone', 'Zona difuminada'],
@@ -25,8 +25,9 @@ function effectsOnClips(clips) {
   const items = [];
   for (const clip of clips) {
     for (const [key, title, value] of removableClipEffects) {
-      if (!(value ? value(clip) : clip[key])) continue;
-      const name = (key === 'animIn' || key === 'animOut') ? title + ' · ' + value(clip) : title;
+      const detail = value ? value(clip) : clip[key];
+      if (!detail) continue;
+      const name = (key === 'layout' || key === 'animIn' || key === 'animOut') ? title + ' · ' + detail : title;
       const target = [clipDisplayName(clip), state.tracks[clip.track].name, previewClockText(clip.start)].join(' · ');
       items.push({ name: name + ' · ' + target, clip, key });
     }

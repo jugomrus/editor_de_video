@@ -1,6 +1,6 @@
 'use strict';
 
-async function advancedFixture(editor, length = 3) {
+async function advancedFixture(editor, length = 3, prepare = () => {}) {
   const pictures = [];
   for (const [index, color] of ['red', 'blue', 'green', 'orange'].entries()) {
     const canvas = document.createElement('canvas');
@@ -21,6 +21,7 @@ async function advancedFixture(editor, length = 3) {
       start: 0, offset: 0, length, layout: { preset: 'split-horizontal', slot: index % 2,
         ...(index >= 2 ? { group: 'pareja-independiente' } : {}) } })),
   };
+  prepare(meta);
   const files = [{ name: 'proyecto.json', blob: new Blob([JSON.stringify(meta)]) },
     ...pictures.map(({ blob }, index) => ({ name: 'medios/' + index, blob }))];
   const total = files.reduce((sum, item) => sum + item.blob.size, 0);
@@ -210,6 +211,33 @@ async function runAdvancedEditorTests(editor, test) {
     }
   });
 
+  await test('La pantalla dividida incluye los tramos del fundido encadenado', async () => {
+    const { file } = await advancedFixture(editor, 6, meta => {
+      const [a, b] = meta.clips;
+      const group = 'pareja-con-fundido';
+      Object.assign(a, { start: 2, offset: 2, length: 2, layout: { ...a.layout, group } });
+      Object.assign(b, { start: 1.6, length: 0.3, layout: { ...b.layout, group } });
+      const outgoing = { ...b, id: 'compañero-salida', start: 4.1 };
+      const before = { ...a, id: 'antes', start: 0, offset: 0, layout: undefined };
+      const after = { ...a, id: 'después', start: 4, offset: 4, layout: undefined };
+      meta.clips.push(before, after, outgoing);
+      meta.transitions = [[before, a], [a, after]].map(([from, to]) =>
+        ({ from: from.id, to: to.id, type: 'dissolve', duration: 1 }));
+    });
+    assert(await editor.openProject(file, false, false), 'Debe abrir el proyecto con los fundidos.');
+    const clips = editor.projectContents().clips;
+    const [a, b] = clips;
+    const outgoing = clips.find(clip => clip.id === 'compañero-salida');
+    for (const [time, companion] of [[1.75, b], [4.25, outgoing]]) {
+      assert(editor.clipLayoutAt(a, time)?.slot === 0 && editor.clipLayoutAt(companion, time)?.slot === 1,
+        'Las dos mitades conservan su encuadre durante el tramo extendido del fundido.');
+    }
+    assert(!editor.clipLayoutAt(a, 1.55) && !editor.clipLayoutAt(a, 3) && !editor.clipLayoutAt(a, 4.45),
+      'Sin compañero visible, el clip recupera el encuadre completo incluso durante el fundido.');
+    assert(!editor.effectsOnClips([a]).find(item => item.key === 'layout').name.includes('Inactiva'),
+      'Coincidir únicamente durante un fundido basta para que la disposición esté activa.');
+  });
+
   await test('La pantalla dividida sigue el solapamiento al mover, ralentizar y recortar', async () => {
     const { file } = await advancedFixture(editor, 6);
     assert(await editor.openProject(file, false, false), 'Debe abrir el proyecto de seis segundos.');
@@ -233,8 +261,15 @@ async function runAdvancedEditorTests(editor, test) {
     assertSplit(4);
     moveB(7);
     assert(!boxAt(currentA2(), 4) && !boxAt(currentB(), 8), 'Cada mitad ocupa el encuadre completo si se separan.');
+    editor.openAppliedEffects();
+    const list = editor.document.getElementById('effectsToRemove');
+    assert(list.textContent.includes('Inactiva (sin otra mitad visible)') &&
+      list.querySelector('button[aria-label^="Eliminar"]'), 'La disposición inactiva sigue disponible para quitarla.');
+    editor.document.getElementById('removeEffectsDialog').close();
     moveB(0);
     assertSplit(3);
+    assert(!editor.effectsOnClips([currentB()]).find(item => item.key === 'layout').name.includes('Inactiva'),
+      'El aviso desaparece al volver a coincidir.');
     editor.editClips(editor.planClipRate(currentB(), 0.5), 'Velocidad al 50 %.');
     assert(currentB().length === 12 && !boxAt(currentB(), 2.5) && !boxAt(currentB(), 6),
       'Al duplicar la duración de B, la pantalla dividida sigue limitada a los segundos 3–6.');

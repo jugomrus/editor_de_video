@@ -60,13 +60,28 @@ function restoreClipLayouts(clips) {
   }
 }
 
+function someVisibleSplitCompanion(clip, matchesRange) {
+  const layout = clip.layout;
+  const candidates = layout.group ? state.clips : relatedSplitClips(clip);
+  return candidates.some(item => oppositeSplitLayout(layout, item.layout) &&
+    matchesRange(effectClipRange(item)) && assetOf(item.asset)?.url);
+}
+
 function clipLayoutAt(clip, time) {
   const layout = clip.layout;
   if (!layout?.preset.startsWith('split-')) return layout;
-  if (time < clip.start || time >= endOf(clip)) return null;
-  const candidates = layout.group ? state.clips : relatedSplitClips(clip);
-  return candidates.some(item => oppositeSplitLayout(layout, item.layout) &&
-    item.start <= time && time < endOf(item) && assetOf(item.asset)?.url) ? layout : null;
+  const containsTime = ({ start, end }) => start <= time && time < end;
+  return containsTime(effectClipRange(clip)) && someVisibleSplitCompanion(clip, containsTime) ? layout : null;
+}
+
+function clipLayoutEffectLabel(clip) {
+  if (!clip.layout) return '';
+  const label = layoutPresets[clip.layout.preset];
+  if (!clip.layout.preset.startsWith('split-')) return label;
+  const range = effectClipRange(clip);
+  const hasCompanion = someVisibleSplitCompanion(clip,
+    ({ start, end }) => start < range.end && range.start < end);
+  return hasCompanion ? label : label + ' · Inactiva (sin otra mitad visible)';
 }
 
 function layoutForPaste(clip, clips, groups) {
