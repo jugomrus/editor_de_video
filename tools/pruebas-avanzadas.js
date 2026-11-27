@@ -280,6 +280,69 @@ async function runAdvancedEditorTests(editor, test) {
     assert(!boxAt(currentB(), 4.5), 'B vuelve al encuadre completo en el nuevo final de A2.');
   });
 
+  await test('Zona difuminada con puntos clave', async () => {
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    const base = { x: 50, y: 50, endX: 50, endY: 50, width: 23, height: 22, strength: 28 };
+    const keys = [{ time: 1, x: 10, y: 20, width: 20, height: 20, strength: 20 },
+      { time: 3, x: 50, y: 20, width: 40, height: 20, strength: 60 }, { time: 5, x: 90, y: 60, width: 20, height: 30, strength: 20 }];
+    const zone = editor.withBlurKeys({ ...base }, keys);
+    const clip = { id: 'z', asset: 'a', start: 2, length: 4, offset: 1, blurZone: zone };
+    const at = (item, time) => editor.blurZoneAt(item, time);
+    assert(near(at(clip, 3).x, 30) && near(at(clip, 3).width, 30) && near(at(clip, 3).strength, 40), 'Interpola entre puntos.');
+    assert(at(clip, 2).x === 10 && at(clip, 6).x === 90 && at(clip, 1).x === 10, 'Fuera de los puntos mantiene el más cercano.');
+    const left = editor.cropBlurMovement(clip, editor.clipMotionSlice(clip, { ...clip, length: 1.5 }));
+    const right = editor.cropBlurMovement(clip, editor.clipMotionSlice(clip, { ...clip, start: 3.5, length: 2.5 }));
+    assert(near(at(left, 3).x, 30) && near(at(right, 4.5).x, at(clip, 4.5).x), 'Dividir conserva el recorrido.');
+    const fast = { ...clip, rate: 2, length: 2 };
+    assert(near(at(fast, 3).x, 50), 'Al acelerar, la zona sigue al mismo fotograma del archivo.');
+    const reversed = { ...clip, reverse: true };
+    assert(at(reversed, 2).x === 90 && near(at(reversed, 4).x, 50), 'En un clip invertido la zona recorre los puntos al revés.');
+    const legacy = { ...clip, blurZone: { ...base, x: 20, endX: 80 } };
+    const converted = { ...legacy, blurZone: editor.keyedBlurZone(legacy, legacy.blurZone) };
+    assert(converted.blurZone.keys.length === 2 && near(at(converted, 2).x, 20) && near(at(converted, 6).x, 80) &&
+      near(at(converted, 4).x, at(legacy, 4).x), 'Convertir inicio y final en puntos conserva el movimiento.');
+    const video = { kind: 'video', duration: 10 };
+    assert(editor.validBlurZone(clip, video, 'video'), 'Acepta puntos ordenados.');
+    for (const wrong of [[keys[1], keys[0]], [{ ...keys[0], width: 1 }], [{ ...keys[0], time: 11 }], []]) {
+      assert(!editor.validBlurZone({ blurZone: { ...zone, keys: wrong } }, video, 'video'), 'Rechaza puntos no válidos.');
+    }
+    const { file } = await advancedFixture(editor, 6, meta => { meta.clips = [{ ...meta.clips[0], layout: undefined }]; });
+    const originalConfirm = editor.confirm;
+    editor.confirm = () => true;
+    try { assert(await editor.openProject(file, false, false), 'Debe abrir el proyecto de la zona difuminada.'); }
+    finally { editor.confirm = originalConfirm; }
+    const target = editor.projectContents().clips[0];
+    editor.seek(3);
+    editor.openBlurZone(target);
+    const dialog = [...editor.document.querySelectorAll('dialog[open]')].at(-1);
+    const [phase] = dialog.querySelectorAll('select');
+    assert(phase.value === 'start' && dialog.querySelector('input[type=range]').closest('label').hidden, 'Por defecto edita el inicio.');
+    phase.value = 'cursor';
+    phase.dispatchEvent(new editor.Event('change', { bubbles: true }));
+    const horizontal = [...dialog.querySelectorAll('label')].find(label => label.textContent.startsWith('Centro horizontal (%)')).querySelector('input');
+    horizontal.value = '70';
+    horizontal.dispatchEvent(new editor.Event('input', { bubbles: true }));
+    dialog.querySelector('form').requestSubmit();
+    const saved = editor.projectContents().clips[0].blurZone;
+    assert(saved.keys?.length === 3 && saved.keys.some(key => near(key.time, 3) && key.x === 70),
+      'Editar en el cursor crea un punto entre el inicio y el final.');
+    editor.openBlurZone(editor.projectContents().clips[0]);
+    const again = [...editor.document.querySelectorAll('dialog[open]')].at(-1);
+    const form = again.querySelector('form'), slider = again.querySelector('input[type=range]');
+    assert(again.querySelector('select').value === 'cursor' && form.checkValidity(), 'Con puntos clave abre en el cursor y con todos los campos completos.');
+    const button = text => [...again.querySelectorAll('button')].find(item => item.textContent.includes(text));
+    assert(!button('Eliminar punto').disabled, 'Sobre un punto se puede eliminar.');
+    button('Punto anterior').click();
+    assert(Number(slider.value) === 0, 'Navega al punto anterior.');
+    button('Punto siguiente').click();
+    assert(near(Number(slider.value), 3), 'Navega al punto siguiente.');
+    button('Eliminar punto').click();
+    form.requestSubmit();
+    assert(editor.projectContents().clips[0].blurZone.keys.length === 2, 'Eliminar un punto deja los demás.');
+    const reopened = { ...editor.readProject(JSON.parse(JSON.stringify(editor.projectContents()))) };
+    assert(reopened.clips[0].blurZone.keys.length === 2, 'Los puntos se guardan en el proyecto.');
+  });
+
   await test('Alto contraste y nombres accesibles', () => {
     const document = editor.document;
     const toggle = document.getElementById('toggleContrast');
