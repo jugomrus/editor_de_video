@@ -3,6 +3,9 @@
 const removableClipEffects = [
   ['color', 'Ajuste de color'],
   ['crop', 'Recorte y reencuadre'],
+  ['layout', 'Disposición', clip => clip.layout && layoutPresets[clip.layout.preset]],
+  ['reverse', 'Vídeo invertido'],
+  ['ramp', 'Velocidad progresiva'],
   ['blurZone', 'Zona difuminada'],
   ['ducking', 'Atenuación con voz'],
   ['animIn', 'Animación de entrada', clip => animationLabels[clip.animIn?.type]],
@@ -93,7 +96,9 @@ function removeAppliedEffects(items) {
     if (cut) cuts.add(cut.to);
     else if (key === 'endingFade') endingFade = 0;
     else if (key === 'chartGrowth') clip.chart = { ...clip.chart, growDuration: 0 };
-    else delete clip[key];
+    else if (key === 'ramp') {
+      for (const part of withLinkedClips([clip])) delete part.ramp;
+    } else delete clip[key];
   }
   if (cuts.size) state.transitions = state.transitions.filter(cut => !cuts.has(cut.to));
   refreshProjectDirty();
@@ -119,6 +124,10 @@ function openAppliedEffect(item) {
     openAudioFade(clip, key);
   } else if (key === 'color' || key === 'crop') {
     openVisualAdjustment(clip, key);
+  } else if (key === 'layout') {
+    openClipLayout(clip);
+  } else if (key === 'reverse' || key === 'ramp') {
+    openTimeEffects(clip);
   } else if (key === 'blurZone') {
     openBlurZone(clip);
   } else if (key === 'ducking') {

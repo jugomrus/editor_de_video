@@ -23,9 +23,9 @@ const isCrossfade = type => type === 'dissolve' || type === 'audioCross';
 function crossfadeHandles(left, right, getAsset) {
   const outgoing = getAsset(left.asset), incoming = getAsset(right.asset);
   return {
-    before: Math.min(left.length / 2, isStillKind(incoming.kind) ? Infinity : right.offset / clipRate(right)),
+    before: Math.min(left.length / 2, isStillKind(incoming.kind) ? Infinity : sourceHandleTime(right, incoming, 'start')),
     after: Math.min(right.length / 2, isStillKind(outgoing.kind) ? Infinity :
-      Math.max(0, outgoing.duration - left.offset - clipSourceLength(left)) / clipRate(left)),
+      sourceHandleTime(left, outgoing, 'end')),
   };
 }
 

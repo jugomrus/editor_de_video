@@ -228,3 +228,4 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .previewBlurZone{position:absolute;background:#15181a}
 @supports (backdrop-filter:blur(1px)){.previewBlurZone{background:transparent}}
 .blurZoneSample{touch-action:none;cursor:crosshair}
+.compositionLayoutFrame{position:absolute;inset:0;pointer-events:none}

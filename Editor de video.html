@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self' file: data:; style-src 'self' file:; media-src blob:; img-src data: blob:">
 <title>Editor de vídeo local</title>
 <link rel="stylesheet" href="css/estilos.css">
-<link rel="stylesheet" href="css/dialogos.css">
+<link rel="stylesheet" href="css/dialogos.css"><link rel="stylesheet" href="css/accesibilidad.css">
 <script defer src="js/edicion/editor.js"></script>
 <script defer src="js/edicion/controles-de-dialogo.js"></script>
 <script defer src="fuentes/catalogo.js"></script>
@@ -32,19 +32,19 @@
 <script defer src="js/edicion/gestos-de-linea-de-tiempo.js"></script>
 <script defer src="js/edicion/herramientas.js"></script>
 <script defer src="js/edicion/quitar-efectos.js"></script>
-<script defer src="js/edicion/velocidad.js"></script>
+<script defer src="js/edicion/tiempo-de-clip.js"></script><script defer src="js/edicion/velocidad.js"></script><script defer src="js/edicion/velocidad-progresiva.js"></script>
 <script defer src="js/edicion/recorte-por-duracion.js"></script>
 <script defer src="js/exportacion/formato-exportacion.js"></script>
 <script defer src="js/edicion/composicion.js"></script>
 <script defer src="js/edicion/fotogramas-clave.js"></script>
 <script defer src="js/edicion/animaciones.js"></script>
-<script defer src="js/edicion/estado-visual.js"></script>
+<script defer src="js/edicion/estado-visual.js"></script><script defer src="js/edicion/disposicion.js"></script>
 <script defer src="js/edicion/controles-de-animacion.js"></script>
 <script defer src="js/proyecto/recuperacion.js"></script>
 <script defer src="js/proyecto/carpeta-de-medios.js"></script>
 <script defer src="js/proyecto/formato-de-proyecto.js"></script>
 <script defer src="js/proyecto/plantillas.js"></script>
-<script defer src="js/edicion/color-y-recorte.js"></script><script defer src="js/edicion/atenuacion.js"></script><script defer src="js/edicion/atajos.js"></script><script defer src="js/proyecto/inicio.js"></script><script defer src="js/edicion/difuminado.js"></script><script defer src="js/edicion/marcadores.js"></script><script defer src="js/edicion/copias-ligeras.js"></script><script defer src="js/edicion/biblioteca-visual.js"></script><script defer src="js/proyecto/kit-de-marca.js"></script><script defer src="js/proyecto/proyecto.js"></script>
+<script defer src="js/edicion/color-y-recorte.js"></script><script defer src="js/edicion/atenuacion.js"></script><script defer src="js/edicion/atajos.js"></script><script defer src="js/proyecto/inicio.js"></script><script defer src="js/edicion/difuminado.js"></script><script defer src="js/edicion/marcadores.js"></script><script defer src="js/edicion/copias-ligeras.js"></script><script defer src="js/edicion/grabacion.js"></script><script defer src="js/edicion/biblioteca-visual.js"></script><script defer src="js/proyecto/kit-de-marca.js"></script><script defer src="js/proyecto/proyecto-empaquetado.js"></script><script defer src="js/edicion/accesibilidad.js"></script><script defer src="js/proyecto/proyecto.js"></script>
 <script defer src="js/proyecto/excel/xlsx.full.min.js"></script>
 <script defer src="js/proyecto/archivo-zip.js"></script>
 <script defer src="js/proyecto/generacion-en-serie.js"></script>
@@ -59,10 +59,10 @@
 <script defer src="js/exportacion/lectores-de-exportacion.js"></script>
 <script defer src="js/exportacion/destinos.js"></script><script defer src="js/exportacion/renderizado.js"></script>
 </head><body>
-<header>
+<a class="skipLink" href="#scroller">Saltar a la línea de tiempo</a><a class="skipLink" href="#previewTitle">Saltar a la vista previa</a><a class="skipLink" href="#toolMenus">Saltar a las herramientas</a><header>
   <div class="brand"><span class="brandmark" aria-hidden="true">▶</span><div><h1>Editor de vídeo local</h1><p class="sub">Biblioteca y montaje por pistas</p></div></div>
   <div class="actions"><button class="menuButton" type="button" popovertarget="projectMenu">Proyecto ▾</button>
-    <div class="editorMenu" id="projectMenu" popover><button id="projectHome" type="button">Inicio y proyectos recientes</button><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button><button id="brandKit" type="button">Kit de marca…</button><button id="insertBrandLogo" type="button">Añadir logotipo del kit</button><button id="insertBrandIntro" type="button">Insertar intro del kit</button><button id="insertBrandClosing" type="button">Añadir cierre del kit</button><button type="button" id="setMediaField" disabled>Asignar campo de archivo…</button><button type="button" id="openBatch">Generar vídeos desde datos…</button></div>
+    <div class="editorMenu" id="projectMenu" popover><button id="projectHome" type="button">Inicio y proyectos recientes</button><button id="open">Abrir proyecto</button><button id="save">Guardar proyecto</button><button id="savePackagedProject" type="button">Guardar proyecto con medios…</button><button id="brandKit" type="button">Kit de marca…</button><button id="insertBrandLogo" type="button">Añadir logotipo del kit</button><button id="insertBrandIntro" type="button">Insertar intro del kit</button><button id="insertBrandClosing" type="button">Añadir cierre del kit</button><button type="button" id="setMediaField" disabled>Asignar campo de archivo…</button><button type="button" id="openBatch">Generar vídeos desde datos…</button><button id="toggleContrast" type="button" aria-pressed="false">Alto contraste</button></div>
     <details id="previewSettings" class="previewSettings">
       <summary>Formato de salida <small id="previewDimensions" aria-live="polite"></small></summary>
       <div class="formatOptions">
@@ -98,7 +98,7 @@
 </header>
 <main>
   <div class="project"><label for="projectName">Proyecto</label><input id="projectName" value="Proyecto sin título" maxlength="120"><span class="offline">● Funciona sin conexión</span><small id="recoveryStatus" role="status"></small><button id="restoreRecovery" type="button" hidden>Recuperar montaje</button></div>
-      <nav class="toolTabs" id="toolMenus" aria-label="Herramientas">
+      <nav class="toolTabs" id="toolMenus" tabindex="-1" aria-label="Herramientas">
         <button type="button" id="tab-montage" aria-controls="tool-montage" aria-expanded="false">Montaje</button>
         <button type="button" id="tab-image" aria-controls="tool-image" aria-expanded="false">Imagen</button>
         <button type="button" id="tab-text" aria-controls="tool-text" aria-expanded="false">Texto</button>
@@ -119,12 +119,12 @@
           <button id="selectAll">Seleccionar todo</button>
           <button id="clear">Deseleccionar</button>
           <button id="trimByDuration" type="button" title="Recorta los clips seleccionados a una duración final" disabled>Recortar a duración</button>
-          <button id="editClipRate" type="button" title="Cambia la duración y la velocidad del clip seleccionado" disabled>Duración / velocidad</button>
-          <label>Mover a <select id="moveTrack" aria-label="Mover selección a una pista"></select></label>
+          <button id="editClipRate" type="button" title="Cambia la duración y la velocidad del clip seleccionado" disabled>Duración / velocidad</button><button id="editTimeEffects" type="button" disabled>Invertir / velocidad progresiva…</button>
+          <button id="moveTimeExact" type="button" disabled>Mover a tiempo exacto…</button><label>Mover a <select id="moveTrack" aria-label="Mover selección a una pista"></select></label>
         </div>
       </section>
       <section id="tool-image" class="toolBody" popover="manual" aria-labelledby="tab-image">
-        <div class="actions"><button id="adjustClipColor" type="button" disabled>Ajustar color…</button><button id="cropClipImage" type="button" disabled>Recortar y reencuadrar…</button><button id="blurClipZone" type="button" disabled>Difuminar zona…</button></div><div id="imageZoomSlot" class="cameraControls">
+        <div class="actions"><button id="adjustClipColor" type="button" disabled>Ajustar color…</button><button id="cropClipImage" type="button" disabled>Recortar y reencuadrar…</button><button id="blurClipZone" type="button" disabled>Difuminar zona…</button><button id="openClipLayout" type="button">Imagen en imagen / dividida…</button></div><div id="imageZoomSlot" class="cameraControls">
           <label>Zoom del clip (%) <input id="cameraZoom" type="number" min="5" max="800" step="0.1" disabled></label>
         </div>
         <div class="compositionTools">
@@ -242,11 +242,11 @@
     </div>
   <div class="work">
     <section class="panel" aria-labelledby="libraryTitle">
-      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
+      <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button type="button" id="recordMedia">Grabar…</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
       <label class="librarySearch">Buscar medios <input id="searchLibrary" type="search" placeholder="Nombre del archivo"></label><div id="library" aria-label="Archivos del proyecto"></div>
     </section>
     <section class="panel" id="previewPanel" aria-labelledby="previewTitle">
-      <div class="panelhead"><h2 id="previewTitle">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="captureClip" title="Guardar el fotograma visible del montaje como PNG">Capturar PNG</button><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
+      <div class="panelhead"><h2 id="previewTitle" tabindex="-1">Vista previa</h2><div class="actions"><small id="previewMode">Línea de tiempo</small><button type="button" id="captureClip" title="Guardar el fotograma visible del montaje como PNG">Capturar PNG</button><button type="button" id="enlargePreview" aria-pressed="false">Ampliar</button><button type="button" id="fullscreenPreview">Pantalla completa</button></div></div>
       <div class="stage" id="previewStage">
         <div class="stageFrame" id="previewFrame">
           <video id="video" playsinline preload="metadata" hidden aria-label="Reproductor de vídeo"></video>
@@ -283,13 +283,13 @@
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
       <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="addMarker" title="Añadir marcador (M)">＋ Marcador</button><label class="timelineMagnet" title="Ajusta clips al cursor, bordes y marcadores"><input id="snapClips" type="checkbox" checked> Imán</label><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
     </div>
-    <div id="scroller" tabindex="-1"><div id="board"></div></div>
+    <div id="scroller" tabindex="-1" role="region" aria-label="Pistas y clips"><div id="board"></div></div>
     <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>
   </section>
   <p id="status" class="hint" role="status"></p>
   <input id="mediaRelinkInput" type="file" accept="audio/*,image/*,video/*" multiple hidden>
   <input id="mediaFolderInput" type="file" webkitdirectory multiple hidden>
-  <input id="subtitleFile" type="file" accept=".srt,.vtt" multiple hidden><input id="mediaInput" type="file" accept="image/*,video/*,audio/*,.srt,.vtt,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.svg,.ico,.heic,.heif,.tif,.tiff,.jxl,.mkv,.mov,.m4v,.avi,.mp3,.wav,.m4a,.flac,.ogg,.aac" multiple hidden> <input id="projectInput" type="file" accept=".json,application/json" hidden>
+  <input id="subtitleFile" type="file" accept=".srt,.vtt" multiple hidden><input id="mediaInput" type="file" accept="image/*,video/*,audio/*,.srt,.vtt,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.svg,.ico,.heic,.heif,.tif,.tiff,.jxl,.mkv,.mov,.m4v,.avi,.mp3,.wav,.m4a,.flac,.ogg,.aac" multiple hidden> <input id="projectInput" type="file" accept=".json,.zip,application/json,application/zip" hidden><input id="relinkAssetInput" type="file" accept="audio/*,video/*,image/*" hidden>
 </main>
 <dialog class="editorDialog wideDialog" id="subtitleDialog" aria-labelledby="subtitleTitle">
   <form id="subtitleForm"><h2 id="subtitleTitle" tabindex="-1" autofocus>Editar subtítulos</h2>

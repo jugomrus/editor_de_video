@@ -28,5 +28,5 @@ function validExtendedClip(clip, asset, trackKind, version, fonts) {
     presetLength += preset.duration;
   }
   if (presetLength > clip.length + epsilon) return false;
-  return version === 4 || !hasExtendedTransform(clip) && !clip.animIn && !clip.animOut && !clip.textAnim && !clip.field;
+  return version >= 4 || !hasExtendedTransform(clip) && !clip.animIn && !clip.animOut && !clip.textAnim && !clip.field;
 }

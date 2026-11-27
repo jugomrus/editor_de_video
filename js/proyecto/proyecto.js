@@ -3,7 +3,8 @@
 function projectContents() {
   const fonts = serializeTextFonts();
   const hasText = fonts.length || state.clips.some(clip => clip.text);
-  return { version: usesProjectV4() ? 4 : hasText ? 3 : 2, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
+  const version = state.clips.some(clip => clip.layout || clip.ramp || clip.reverse) ? 5 : usesProjectV4() ? 4 : hasText ? 3 : 2;
+  return { version, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
     ...(state.markers.length ? { markers: state.markers } : {}),
     ...(endingFade ? { endingFade } : {}),
     output: Object.fromEntries(previewOptionIds.map(id => [id, $(id).value])),
@@ -40,7 +41,7 @@ function saveProject() {
   notice(state.assets.length ? 'Proyecto descargado. Conserva los archivos originales para volver a vincularlos.' : 'Proyecto descargado.');
 }
 function readProject(project) {
-  if (!project || ![1, 2, 3, 4].includes(project.version) || typeof project.name !== 'string' ||
+  if (!project || ![1, 2, 3, 4, 5].includes(project.version) || typeof project.name !== 'string' ||
       !Array.isArray(project.tracks) || !project.tracks.length || !Array.isArray(project.assets) || !Array.isArray(project.clips)) return null;
   const legacy = project.version === 1;
   const fonts = project.version >= 3 ? project.fonts ?? [] : [];
@@ -58,7 +59,7 @@ function readProject(project) {
       (a.frameRate === undefined || (Number.isFinite(a.frameRate) && a.frameRate >= 1 && a.frameRate <= 240)) &&
       (a.hasAudio === undefined || typeof a.hasAudio === 'boolean') &&
       (a.kind === 'video' || a.kind === 'image' || a.kind === 'audio'))) return null;
-  const builtInAssets = project.version === 4 ? [textAsset, shapeAsset, chartAsset, subtitleAsset] :
+  const builtInAssets = project.version >= 4 ? [textAsset, shapeAsset, chartAsset, subtitleAsset] :
     project.version === 3 ? [textAsset] : [];
   for (const asset of builtInAssets) {
     if (byId.has(asset.id)) return null;
@@ -80,6 +81,9 @@ function readProject(project) {
       (c.brandLogoWidth === undefined || (tracks[c.track].kind === 'video' && byId.get(c.asset).kind === 'image' &&
         Number.isFinite(c.brandLogoWidth) && c.brandLogoWidth >= 0.02 && c.brandLogoWidth <= 0.5)) &&
       validDucking(c, tracks[c.track].kind) &&
+      validClipMotion(c, byId.get(c.asset), tracks[c.track].kind) &&
+      (c.layout === undefined || (tracks[c.track].kind === 'video' && ['video', 'image'].includes(byId.get(c.asset).kind) &&
+        validClipLayout(c.layout))) &&
       Object.keys(audioFades).every(key => c[key] === undefined ||
         (tracks[c.track].kind === 'audio' && Number.isFinite(c[key]) && c[key] >= minTransitionDuration && c[key] <= maxAudioFade)) &&
       Number.isFinite(c.start) && c.start >= 0 && c.start <= maxTimeline &&
@@ -124,7 +128,8 @@ function readProject(project) {
     const [first, second] = members;
     if (members.length === 2 && first.asset === second.asset && byId.get(first.asset).kind === 'video' &&
         tracks[first.track].kind !== tracks[second.track].kind && first.start === second.start &&
-        first.offset === second.offset && first.length === second.length && clipRate(first) === clipRate(second)) continue;
+        first.offset === second.offset && first.length === second.length && clipRate(first) === clipRate(second) &&
+        first.ramp?.from === second.ramp?.from && first.ramp?.to === second.ramp?.to) continue;
     for (const clip of members) delete clip.linkId;
   }
   const transitions = readTransitions(project.transitions, clips, tracks, key => byId.get(key));
@@ -142,7 +147,9 @@ async function openProject(file, recovering = false, remember = true) {
   updateHistoryButtons();
   $('import').disabled = $('open').disabled = true;
   try {
-    const project = readProject(JSON.parse(await file.text()));
+    const bundle = /\.zip$/i.test(file.name ?? '');
+    const contents = bundle ? await openProjectPackage(file) : { project: readProject(JSON.parse(await file.text())) };
+    const { project, media } = contents;
     if (!project) throw new Error('Formato de proyecto inválido');
     if (dirty && !confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?')) return;
     const families = new Set(project.clips.flatMap(clip => [clip.text?.family, clip.subtitles?.style.family, clip.chart?.style.family]).filter(Boolean));
@@ -157,6 +164,8 @@ async function openProject(file, recovering = false, remember = true) {
     const previous = state.assets.filter(asset => asset.url);
     const candidates = groupMediaFiles(previous);
     const assets = project.assets.map(asset => {
+      const packaged = media?.get(asset.id);
+      if (packaged) return { ...asset, file: packaged, url: URL.createObjectURL(packaged) };
       const matches = candidates.get(mediaMatchKey(asset));
       const original = matches?.length === 1 ? matches[0] : null;
       return { ...asset, url: original?.url ?? null, file: original?.file ?? null,
@@ -186,7 +195,9 @@ async function openProject(file, recovering = false, remember = true) {
     if (remember && !recovering) rememberRecentProject(projectContents(), file.name);
     opened = true;
     return true;
-  } catch { notice('No se ha podido abrir el proyecto. Selecciona un JSON guardado con este editor.'); }
+  } catch (error) {
+    notice('No se ha podido abrir el proyecto. ' + (/\.zip$/i.test(file.name ?? '') ? error.message : 'Selecciona un JSON o ZIP guardado con este editor.'));
+  }
   finally {
     busy = false;
     $('import').disabled = $('open').disabled = false;

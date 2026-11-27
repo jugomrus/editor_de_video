@@ -13,7 +13,7 @@ function positionPlayer(player) {
   player.media.currentTime = Math.min(player.target, player.media.duration);
   player.target = null;
 }
-function connectPlayer(player, asset, key, time, force, rate = 1) {
+function connectPlayer(player, asset, key, time, force, rate = 1, seekOnly = false) {
   if (!asset?.url) { if (player.url) resetPlayer(player); return; }
   const media = player.media, changed = player.key !== key || player.url !== asset.url;
   if (player.url !== asset.url) {
@@ -23,11 +23,13 @@ function connectPlayer(player, asset, key, time, force, rate = 1) {
   }
   player.key = key;
   if (media.playbackRate !== rate) media.playbackRate = rate;
-  if (changed || force || (!media.seeking && reversePlayback && Math.abs(media.currentTime - time) > 0.015) || (!media.seeking && player.target === null && Math.abs(media.currentTime - time) > 0.25 * rate)) {
+  if (seekOnly && !media.paused) media.pause();
+  const tolerance = reversePlayback || seekOnly ? 0.5 / outputFrameRate : 0.25 * rate;
+  if (changed || force || (!media.seeking && player.target === null && Math.abs(media.currentTime - time) > tolerance)) {
     player.target = time;
     positionPlayer(player);
   } else if (player.target !== null) player.target = time;
-  if (playing && !reversePlayback && media.paused && (changed || force)) {
+  if (playing && !reversePlayback && !seekOnly && media.paused && (changed || force)) {
     media.play().catch(error => {
       if (playing && player.key === key && error.name !== 'AbortError') notice('No se ha podido reproducir: ' + asset.name);
     });
@@ -56,7 +58,7 @@ function previewAnalysisClips() {
 
 function currentPreviewAnalysisKey() {
   return JSON.stringify(previewAnalysisClips().map(clip => [
-    clip.id, assetOf(clip.asset).url, clipRate(clip), effectClipRange(clip), clip.normalizePeak, clip.noiseReduction,
+    clip.id, assetOf(clip.asset).url, clipRate(clip), clip.ramp, effectClipRange(clip), clip.normalizePeak, clip.noiseReduction,
   ]));
 }
 
@@ -109,7 +111,7 @@ function syncAudio(force) {
       } else player.media.volume = Math.min(1, gain);
       const source = player.processedUrl ? { ...asset, url: player.processedUrl } : asset;
       const time = Math.max(0, clipSourceTime(clip, state.time) - (analysis?.origin ?? 0));
-      connectPlayer(player, source, clip.id, time, force, clipRate(clip));
+      connectPlayer(player, source, clip.id, time, force, clipPlaybackRate(clip, state.time));
     }
   }
   for (const [track, player] of audioPlayers) {

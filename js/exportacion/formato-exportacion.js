@@ -77,9 +77,14 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, fra
     const generated = isGeneratedClip(clip);
     if (!generated && !(media?.naturalWidth > 0 || (media?.readyState >= 2 && hasVideoDimensions(media)))) continue;
     const source = hasVideoDimensions(asset) ? asset : media;
-    const { visual, surface, rect, crop } = visualLayerAt(clip, source, canvas.width, canvas.height, fit, time);
+    const { visual, surface, rect, crop, box } = visualLayerAt(clip, source, canvas.width, canvas.height, fit, time);
     if (generated && !surface) continue;
     context.save();
+    if (box) {
+      context.beginPath();
+      context.rect(box.x, box.y, box.width, box.height);
+      context.clip();
+    }
     context.globalAlpha = visual.opacity;
     if ('filter' in context) context.filter = clipImageFilter(visual, canvas.width, canvas.height) || 'none';
     context.translate(rect.cx, rect.cy);

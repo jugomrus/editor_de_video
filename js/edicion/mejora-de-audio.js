@@ -48,7 +48,7 @@ async function analyzeClipAudio(clip, asset, range, signal) {
     throw new Error('«' + name + '» supera el límite de análisis local. Importa un fragmento más corto o usa la ganancia manual.');
   }
   const first = range.offset;
-  const last = Math.min(asset.duration, first + (range.end - range.start) * clipRate(clip));
+  const last = Math.min(asset.duration, clipSourceTime(clip, range.end));
   const key = JSON.stringify([first, last, noise?.strength ? noise : null, Boolean(clip.normalizePeak)]);
   const cached = audioAnalysisCache.get(file)?.get(key);
   if (cached) return cached;

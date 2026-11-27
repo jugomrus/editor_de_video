@@ -20,8 +20,6 @@ const lengthOf = clip => clip.length;
 const minimumClipRate = 0.25, maximumClipRate = 4;
 const clipRate = clip => clip.rate ?? 1;
 const clipSourceLength = clip => clip.length * clipRate(clip);
-const clipSourceTime = (clip, time) => clip.offset + (time - clip.start) * clipRate(clip);
-const clipTimelineTime = (clip, time) => clip.start + (time - clip.offset) / clipRate(clip);
 const endOf = clip => clip.start + lengthOf(clip);
 const duration = () => state.clips.reduce((max, clip) => Math.max(max, endOf(clip)), 0);
 const selectedClips = () => state.clips.filter(clip => state.selection.has(clip.id));
@@ -176,10 +174,11 @@ function renderLibrary() {
     const audios = uses.length - videos;
     const card = element('div', 'asset');
     const title = makeButton(asset.name, () => {
+      if (!asset.url) { relinkSpecificAsset(asset); return; }
       pause(); state.source = asset.id; sourceTime = 0; syncPreview(true);
     }, 'assetTitle');
-    title.title = asset.name + ' · Reproducir archivo original';
-    title.disabled = !asset.url;
+    title.title = asset.name + (asset.url ? ' · Reproducir archivo original' : ' · Volver a vincular');
+    if (!asset.url) title.setAttribute('aria-label', 'Volver a vincular ' + asset.name);
     const track = trackFor(asset);
     const standaloneAudio = asset.kind === 'audio';
     const add = makeButton('＋ Añadir', () => standaloneAudio ? addStandaloneAudio(asset) : insertClip(asset.id, trackFor(asset)));
@@ -363,7 +362,7 @@ function splitClips(track) {
     delete second.fadeIn;
     delete first.animOut;
     delete second.animIn;
-    return [first, second].map(part => fitClipAnimations(cropBlurMovement(clip, part)));
+    return [first, second].map(part => fitClipAnimations(cropBlurMovement(clip, clipMotionSlice(clip, part))));
   });
   state.transitions = state.transitions.map(transition => outgoingCuts.has(transition.from) ?
     { ...transition, from: outgoingCuts.get(transition.from) } : transition);

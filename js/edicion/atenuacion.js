@@ -59,12 +59,10 @@ function duckingGain(effect, time) {
   let amount = 0;
   for (const { clip, levels } of effect.segments) {
     if (time < clip.start - duckAttack || time > endOf(clip) + recovery) continue;
-    const rate = clipRate(clip);
-    const current = clipSourceTime(clip, time);
     const first = Math.ceil(clip.offset / voiceWindow - epsilon);
     const last = Math.floor((clip.offset + clipSourceLength(clip)) / voiceWindow - epsilon);
-    const from = Math.max(first, Math.floor((current - recovery * rate) / voiceWindow));
-    const to = Math.min(last, Math.floor((current + duckAttack * rate) / voiceWindow));
+    const from = Math.max(first, Math.floor(clipSourceTime(clip, time - recovery) / voiceWindow));
+    const to = Math.min(last, Math.floor(clipSourceTime(clip, time + duckAttack) / voiceWindow));
     for (let i = from; i <= to; i++) {
       const moment = clipTimelineTime(clip, (i + 0.5) * voiceWindow);
       const level = levels[i] * clipAudioGain(clip, moment) * enhancementGain(clip);

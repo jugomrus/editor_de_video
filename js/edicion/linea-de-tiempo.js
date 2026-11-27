@@ -12,6 +12,8 @@ function updateSelection() {
   const selected = selectedClips();
   $('unlinkAudio').disabled = !selected.some(clip => clip.linkId);
   $('trimByDuration').disabled = busy || !selected.length;
+  $('moveTimeExact').disabled = busy || !selected.length;
+  $('editTimeEffects').disabled = busy || !selectionForTimeEffect();
   $('editClipRate').disabled = busy || !clipRateTarget(selected);
   const move = $('moveTrack');
   move.replaceChildren(new Option('Elegir pista…', ''));
@@ -123,13 +125,17 @@ function renderTimeline() {
       const status = isGeneratedClip(clip) ? ' generatedClip' : asset.url ? '' : ' unlinked';
       const button = element('button', 'clip' + status + (clip.linkId ? ' paired' : ''));
       button.dataset.clip = clip.id;
+      button.setAttribute('aria-keyshortcuts', 'Shift+Enter F2');
+      button.addEventListener('keydown', event => handleTimelineClipKey(event, clip));
       button.style.left = (clip.start * scale) + 'px';
       button.style.width = Math.max(1, lengthOf(clip) * scale) + 'px';
       button.style.paddingInline = lengthOf(clip) * scale < 20 ? '0' : '';
       const displayName = clipDisplayName(clip);
       button.title = displayName + ' · ' + clockText(clip.start) + '–' + clockText(endOf(clip));
       if (clip.linkId) button.title += ' · Vídeo y audio vinculados';
-      if (clipRate(clip) !== 1) button.title += ' · Velocidad ' + clipRateValue(clipRate(clip) * 100) + ' %';
+      if (clip.reverse) button.title += ' · Vídeo invertido';
+      if (clip.ramp) button.title += ' · Velocidad progresiva';
+      else if (clipRate(clip) !== 1) button.title += ' · Velocidad ' + clipRateValue(clipRate(clip) * 100) + ' %';
       addTemplateBadge(button, clip);
       button.setAttribute('aria-label', button.title + ' · ' + name);
       const summary = element('small', '', trackTypes[kind === 'audio' ? kind : asset.kind] + ' · ' + lengthOf(clip).toFixed(2) + ' s');

@@ -48,13 +48,16 @@ function compositionTransformAt(clip, time) {
 }
 
 function visibleCameraKeys(clip) {
-  return (clip.cameraKeys ?? []).filter(key => key.time >= clip.offset - epsilon && key.time < clip.offset + clipSourceLength(clip));
+  const end = clip.offset + clipSourceLength(clip);
+  const keys = (clip.cameraKeys ?? []).filter(key => clip.reverse ? key.time > clip.offset && key.time <= end + epsilon :
+    key.time >= clip.offset - epsilon && key.time < end);
+  return clip.reverse ? keys.reverse() : keys;
 }
 
 function cameraKeyAt(clip, time) {
   const sourceTime = clipSourceTime(clip, time);
   // Un ajuste cerca del mismo fotograma actualiza el punto en lugar de duplicarlo.
-  let nearest, distance = 0.5 * clipRate(clip) / outputFrameRate + epsilon;
+  let nearest, distance = 0.5 * clipPlaybackRate(clip, time) / outputFrameRate + epsilon;
   for (const key of visibleCameraKeys(clip)) {
     const delta = Math.abs(key.time - sourceTime);
     if (delta >= distance) continue;
@@ -105,10 +108,11 @@ function cameraKeyNavigation(visibleClip) {
   const keys = visibleCameraKeys(clip);
   const time = clipSourceTime(clip, state.time);
   const index = keys.findIndex(key => Math.abs(key.time - time) <= epsilon * clipRate(clip));
+  const direction = clip.reverse ? -1 : 1;
   return {
     clip, count: keys.length, index,
-    previous: index >= 0 ? keys[index - 1] : keys.findLast(key => key.time < time),
-    next: index >= 0 ? keys[index + 1] : keys.find(key => key.time > time),
+    previous: index >= 0 ? keys[index - 1] : keys.findLast(key => (key.time - time) * direction < 0),
+    next: index >= 0 ? keys[index + 1] : keys.find(key => (key.time - time) * direction > 0),
   };
 }
 

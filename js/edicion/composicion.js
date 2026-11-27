@@ -96,18 +96,20 @@ function updateCompositionGeometry() {
     const { width, height } = compositionSize;
     const shapeDraft = compositionGesture?.clip === clip ? compositionGesture.shapeDraft : undefined;
     const visualClip = shapeDraft ? { ...clip, shape: shapeDraft } : clip;
-    let { visual, surface, rect, crop } = visualLayerAt(visualClip, source, width, height, compositionFit, state.time, draft);
+    let { visual, surface, rect, crop, box } = visualLayerAt(visualClip, source, width, height, compositionFit, state.time, draft);
     if (!playing && state.selection.has(clip.id) && clip.animIn && state.time - clip.start < 1 / outputFrameRate &&
         (visual.opacity <= 0.01 || visual.reveal <= 0.01 || visual.grow <= 0.01)) {
       // La ayuda de edición se dibuja solo en la vista previa detenida.
       const still = { ...visualClip, animIn: undefined, animOut: undefined, textAnim: undefined };
-      ({ visual, surface, rect, crop } = visualLayerAt(still, source, width, height, compositionFit, state.time, draft));
+      ({ visual, surface, rect, crop, box } = visualLayerAt(still, source, width, height, compositionFit, state.time, draft));
       visual.opacity *= 0.45;
     }
     layer.media.style.opacity = visual.opacity;
     layer.media.style.filter = clipImageFilter(visual, bounds.width, bounds.height);
     if (isGeneratedClip(clip)) updateGeneratedCompositionLayer(layer, surface);
     layer.rect = rect;
+    layer.box = box;
+    syncClipLayoutFrame(layer, box, width, height);
     const { cx, cy, drawWidth, drawHeight, rotation, flipX, flipY } = layer.rect;
     if (crop) placeCroppedPreview(layer.media, rect, crop, visual.reveal);
     else {
@@ -174,7 +176,9 @@ function syncComposition(force) {
   for (const [key, layer] of compositionLayers) {
     if (desired.has(key) && desired.get(key) === (layer.player === picture)) continue;
     if (layer.player && layer.player !== picture) resetPlayer(layer.player);
-    if (layer.media !== video) layer.media.remove();
+    if (layer.media === video && layer.frame) compositionFrame.append(video);
+    else if (layer.media !== video) layer.media.remove();
+    layer.frame?.remove();
     compositionLayers.delete(key);
   }
 
@@ -222,10 +226,10 @@ function syncComposition(force) {
     }
     layer.clip = clip;
     const blend = clipCrossfade(clip, state.time);
-    layer.media.style.zIndex = String((state.tracks.length - clip.track) * 2 + Number(Boolean(blend?.incoming)));
+    layer.depth = String((state.tracks.length - clip.track) * 2 + Number(Boolean(blend?.incoming)));
     if (layer.player) {
-      const proxy = playing && !reversePlayback ? proxyFor(asset) : null;
-      connectPlayer(layer.player, proxy ?? asset, clip.id, Math.max(0, clipSourceTime(clip, state.time)), force, clipRate(clip));
+      const proxy = playing && !reversePlayback && !clip.reverse ? proxyFor(asset) : null;
+      connectPlayer(layer.player, proxy ?? asset, clip.id, visualSourceTime(clip, state.time), force, clipPlaybackRate(clip, state.time), Boolean(clip.reverse));
     }
     else if (!isGeneratedClip(clip) && layer.url !== asset.url) { layer.url = asset.url; layer.media.src = asset.url; }
   }
@@ -255,7 +259,7 @@ function rotateComposition(transform, degrees) {
 }
 
 function moveCompositionTransform(gesture, point) {
-  const { width, height } = compositionSize;
+  const { width, height } = gesture.box ?? compositionSize;
   const dx = point.x - gesture.point.x, dy = point.y - gesture.point.y;
   const { x, y, scale } = gesture.original;
   let moveX = dx, moveY = dy, nextScale = scale;
@@ -299,8 +303,9 @@ compositionFrame.addEventListener('pointerdown', event => {
   const frameAxis = event.target.dataset.frameAxis;
   const rotating = event.target === rotationHandle;
   const hit = rotating || corner || frameAxis ? selectedCompositionClip() : activeCompositionClips().findLast(clip => {
-    const rect = compositionLayers.get(clip.id)?.rect;
-    return rect && pointOnComposition(rect, point);
+    const { rect, box } = compositionLayers.get(clip.id) ?? {};
+    return rect && (!box || (point.x >= box.x && point.x <= box.x + box.width &&
+      point.y >= box.y && point.y <= box.y + box.height)) && pointOnComposition(rect, point);
   });
   if (!hit) return;
   event.preventDefault();
@@ -312,7 +317,8 @@ compositionFrame.addEventListener('pointerdown', event => {
   updateSelection();
   renderLibrary();
   syncPreview();
-  compositionGesture = { clip: hit, point, corner, rotating, frameAxis, rect: compositionLayers.get(hit.id).rect,
+  const { rect, box } = compositionLayers.get(hit.id);
+  compositionGesture = { clip: hit, point, corner, rotating, frameAxis, rect, box,
     original: compositionTransformAt(hit, state.time), pointerId: event.pointerId };
   if (rotating || frameAxis) event.target.focus({ preventScroll: true });
   compositionFrame.setPointerCapture(event.pointerId);

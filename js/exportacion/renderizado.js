@@ -1,6 +1,7 @@
 'use strict';
 
 const exportDialog = $('exportDialog');
+const reverseExportHint = 'Un vídeo invertido necesita exportación fotograma a fotograma. Prueba WebM o un navegador con WebCodecs compatible.';
 const exportCanvas = $('exportCanvas');
 const exportProgress = $('exportProgress');
 const exportStatus = $('exportStatus');
@@ -26,7 +27,7 @@ function exportFormats() {
 
 function appendExportSegment(segments, segment) {
   const last = segments.at(-1);
-  if (last && !last.envelope && !segment.envelope && !last.analyze && !segment.analyze &&
+  if (last && !last.clip.ramp && !segment.clip.ramp && !last.envelope && !segment.envelope && !last.analyze && !segment.analyze &&
       last.clip.gainDb === segment.clip.gainDb && last.clip.asset === segment.clip.asset && last.gain === segment.gain &&
       clipRate(last.clip) === clipRate(segment.clip) && Math.abs(last.end - segment.start) <= epsilon &&
       Math.abs(last.offset + (last.end - last.start) * clipRate(last.clip) - segment.offset) <= epsilon) {
@@ -246,6 +247,11 @@ function updateExportSummary() {
   $('editExportFrame').hidden = audioOnly || $('exportDestination').value !== 'project';
   $('exportDestination').disabled = audioOnly || $('exportFormat').value === 'android-mp4';
   $('sampleExport').hidden = audioOnly;
+  if ($('exportFormat').value === 'android-mp4' && state.clips.some(clip => clip.reverse || clip.ramp)) {
+    $('exportVisibilityHint').textContent = 'Para invertir o cambiar progresivamente la velocidad, selecciona MP4 o WebM.';
+    $('startExport').disabled = true;
+    return;
+  }
   if (audioOnly) {
     $('exportDimensions').textContent = 'Solo audio · Estéreo · 44,1 kHz · ' + mp3Bitrate + ' kbps';
     $('startExport').disabled = false;
@@ -267,6 +273,11 @@ function updateExportSummary() {
         const recorder = settings.sizeLimit ? compatibleWhatsAppRecorder(withAudio) : format?.type;
         const codecMessage = settings.sizeLimit && !config && !recorder ? await whatsAppCodecMessage(withAudio, dimensions, settings) : '';
         if (!exportDialog.open || exportController || $('exportFormat').value !== extension || $('exportDestination').value !== destination) return;
+        if (!config && state.clips.some(clip => clip.reverse)) {
+          $('exportVisibilityHint').textContent = reverseExportHint;
+          $('startExport').disabled = true;
+          return;
+        }
         $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma' +
           (config.video.hardwareAcceleration === 'prefer-hardware' ? ' · Se prioriza el codificador de hardware.' : '.') :
           recorder ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : codecMessage || 'No hay un codificador compatible con este destino y tamaño.';
@@ -331,11 +342,13 @@ async function startExport() {
     if (!audioOnly && !nativeMp4) {
       const { width, height } = exportDimensions(plan.reference, settings);
       frameConfig = await canUseWebCodecs(width, height, settings.frameRate, format.extension, Boolean(plan.audio.length), settings);
+      if (!frameConfig && state.clips.some(clip => clip.reverse)) throw new Error(reverseExportHint);
       if (!frameConfig && !(settings.sizeLimit ? compatibleWhatsAppRecorder(plan.audio.length) : format.type)) {
         if (settings.sizeLimit) throw new Error(await whatsAppCodecMessage(Boolean(plan.audio.length), { width, height }, settings));
         throw new Error('No hay un codificador disponible para el formato seleccionado.');
       }
     }
+    if (nativeMp4 && state.clips.some(clip => clip.reverse || clip.ramp)) throw new Error(reverseExportHint);
     const estimate = exportEstimate();
     const onProgress = time => {
       if (!audioOnly) showExportDimensions(exportCanvas);

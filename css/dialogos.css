@@ -115,3 +115,5 @@
 
 .blurAdvanced>summary{cursor:pointer}
 .blurAdvanced[open]>.dialogGrid{margin-top:.6rem}
+.recordingDialog::backdrop{background:#080e0b80}
+.recordingPreview{width:100%;max-height:35vh;background:#000;object-fit:contain}

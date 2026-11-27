@@ -180,7 +180,7 @@ function openBlurZone(clip = visualMediaClip()) {
   async function loadFrame() {
     const current = ++request;
     reader?.dispose();
-    const active = createExportReader({ clip, asset, offset: clipSourceTime(clip, moment()) }, null, controller.signal);
+    const active = createExportReader({ clip, asset, offset: visualSourceTime(clip, moment()) }, null, controller.signal);
     reader = active;
     await active.prepared;
     if (current !== request || controller.signal.aborted) return;

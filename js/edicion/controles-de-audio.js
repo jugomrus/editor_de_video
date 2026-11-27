@@ -20,7 +20,7 @@ function updateNormalizationAmount(clip) {
     return;
   }
   const range = effectClipRange(clip);
-  const key = JSON.stringify([clip.id, range.start, range.end, range.offset, clipRate(clip), clip.noiseReduction]);
+  const key = JSON.stringify([clip.id, range.start, range.end, range.offset, clipRate(clip), clip.ramp, clip.noiseReduction]);
   if (normalizationPreview?.key === key && normalizationPreview.file === asset.file) return;
   normalizationPreview?.controller.abort();
   const controller = new AbortController();

@@ -11,10 +11,8 @@ function planAutomaticDissolve(cut) {
   const margin = length / 2;
   const leftIds = clipSelection([left]), rightIds = clipSelection([right]);
   const trimmed = state.clips.map(clip => {
-    if (leftIds.has(clip.id)) return { ...clip, length: clip.length - margin };
-    if (rightIds.has(clip.id)) return {
-      ...clip, start: clip.start + margin, offset: clip.offset + margin * clipRate(clip), length: clip.length - margin,
-    };
+    if (leftIds.has(clip.id)) return clipMotionSlice(clip, { ...clip, length: clip.length - margin });
+    if (rightIds.has(clip.id)) return clipMotionSlice(clip, { ...clip, start: clip.start + margin, length: clip.length - margin });
     return clip;
   });
   const cutTime = right.start - margin;

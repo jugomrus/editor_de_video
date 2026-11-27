@@ -75,7 +75,7 @@ function startEditorHome(firstVisit = false) {
     }));
   });
   form.append(actions, element('h3', '', 'Proyectos recientes'),
-    element('p', 'hint', 'Selecciona un proyecto reciente y elige su archivo JSON para abrir la versión actual.'));
+    element('p', 'hint', 'Selecciona un proyecto reciente y elige su archivo JSON o ZIP para abrir la versión actual.'));
   const list = element('div', 'dialogStack');
   list.textContent = 'Cargando…';
   form.append(list);

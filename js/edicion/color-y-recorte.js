@@ -117,7 +117,7 @@ function visualMediaClip(clips = selectedClips()) {
 }
 
 async function withClipFrame(clip, asset, time, signal, operation) {
-  const reader = createExportReader({ clip, asset, offset: Math.max(0, clipSourceTime(clip, time)) }, null, signal);
+  const reader = createExportReader({ clip, asset, offset: visualSourceTime(clip, time) }, null, signal);
   try {
     await reader.prepared;
     signal.throwIfAborted();
@@ -297,7 +297,7 @@ async function capturePreviewPng(settingsOverride) {
       const layers = await Promise.all(clips.map(async clip => {
         const asset = assetOf(clip.asset);
         if (isGeneratedClip(clip)) return { clip, asset, media: null };
-        const reader = createExportReader({ clip, asset, offset: Math.max(0, clipSourceTime(clip, time)) }, null, controller.signal);
+        const reader = createExportReader({ clip, asset, offset: visualSourceTime(clip, time) }, null, controller.signal);
         readers.push(reader);
         await reader.prepared;
         if (reader.error) throw reader.error;
