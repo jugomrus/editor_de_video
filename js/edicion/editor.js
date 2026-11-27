@@ -394,9 +394,10 @@ function pasteClips(track = state.active, time = state.time, quiet = false) {
     return;
   }
   const anchorKind = clipboard.find(clip => clip.track === 0).kind;
-  const links = new Map(), proposed = [], partners = [];
+  const links = new Map(), layoutGroups = new Map(), proposed = [], partners = [];
   for (const { kind, ...clip } of clipboard) {
     const item = { ...clip, id: id(), linkId: remapLink(clip.linkId, links), track: track + clip.track, start: time + clip.start };
+    item.layout = layoutForPaste(clip, clipboard, layoutGroups);
     if (clip.linkId && kind !== anchorKind) partners.push({ item, kind });
     else proposed.push(item);
   }

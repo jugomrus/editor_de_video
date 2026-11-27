@@ -96,6 +96,7 @@ function removeAppliedEffects(items) {
     if (cut) cuts.add(cut.to);
     else if (key === 'endingFade') endingFade = 0;
     else if (key === 'chartGrowth') clip.chart = { ...clip.chart, growDuration: 0 };
+    else if (key === 'layout') clearClipLayout(clip);
     else if (key === 'ramp') {
       for (const part of withLinkedClips([clip])) delete part.ramp;
     } else delete clip[key];

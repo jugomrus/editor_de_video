@@ -2,6 +2,11 @@
 
 const captureLabels = { voice: 'Voz en off', camera: 'Cámara', screen: 'Pantalla' };
 
+function localRecordingTimestamp(date = new Date()) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()]
+    .map(value => String(value).padStart(2, '0')).join('-');
+}
+
 function recordingMimeType(video, audio) {
   const options = video
     ? audio ? ['video/webm;codecs=vp8,opus', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/webm', 'video/mp4']
@@ -132,7 +137,7 @@ function openRecordingDialog() {
       catch (error) { if (controller.signal.aborted) throw error; }
       const extension = webm ? 'webm' : hasVideo ? 'mp4' : 'm4a';
       const type = (hasVideo ? 'video/' : 'audio/') + (webm ? 'webm' : 'mp4');
-      capturedFile = new File([blob], captureLabels[kind] + ' ' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.' + extension, { type });
+      capturedFile = new File([blob], captureLabels[kind] + ' ' + localRecordingTimestamp() + '.' + extension, { type });
       status.textContent = 'Grabación lista.';
     } catch (error) {
       if (dialog.open) status.textContent = error.name === 'NotAllowedError' ?

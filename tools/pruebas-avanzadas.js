@@ -1,0 +1,174 @@
+'use strict';
+
+async function advancedFixture(editor) {
+  const pictures = [];
+  for (const [index, color] of ['red', 'blue', 'green', 'orange'].entries()) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 36;
+    const context = canvas.getContext('2d');
+    context.fillStyle = color;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    pictures.push({ id: 'imagen-' + index, name: color + '.png', size: blob.size, blob,
+      modified: 42, duration: 60, kind: 'image', videoWidth: 64, videoHeight: 36 });
+  }
+  const meta = {
+    version: 5, packageVersion: 1, mediaTypes: pictures.map(() => 'image/png'), name: 'Pruebas avanzadas',
+    tracks: pictures.map((_, index) => ({ kind: 'video', name: 'Vídeo ' + (index + 1), muted: false })),
+    assets: pictures.map(({ blob, ...asset }) => asset),
+    clips: pictures.map((picture, index) => ({ id: 'clip-' + index, asset: picture.id, track: index,
+      start: 0, offset: 0, length: 3, layout: { preset: 'split-horizontal', slot: index % 2,
+        ...(index >= 2 ? { group: 'pareja-independiente' } : {}) } })),
+  };
+  const files = [{ name: 'proyecto.json', blob: new Blob([JSON.stringify(meta)]) },
+    ...pictures.map(({ blob }, index) => ({ name: 'medios/' + index, blob }))];
+  const total = files.reduce((sum, item) => sum + item.blob.size, 0);
+  const writes = [];
+  const archive = await editor.storeZip(files, new AbortController().signal, (done, size) => {
+    if (size === total) writes.push(done);
+  });
+  return { file: new File([archive], 'prueba.zip', { type: 'application/zip' }), writes, total, pictures };
+}
+
+async function runAdvancedEditorTests(editor, test) {
+  const closeEnough = (a, b) => Math.abs(a - b) < 1e-8;
+
+  await test('Velocidad progresiva, inversión y división', () => {
+    const clip = { start: 2, length: 4, offset: 3, rate: 1, ramp: { from: 0.5, to: 1.5 } };
+    assert(closeEnough(editor.clipSourceTime(clip, 4), 4.5), 'La velocidad inicial determina cuánto se avanza al principio.');
+    const reversed = { ...clip, reverse: true };
+    assert(editor.clipSourceTime(reversed, 2) === 7 && editor.clipSourceTime(reversed, 6) === 3, 'La inversión va del final al inicio.');
+    const firstFrame = editor.visualSourceTime(reversed, 2);
+    assert(firstFrame < 7 && firstFrame > 6.95, 'El fotograma inicial invertido debe caer dentro del último fotograma de origen.');
+    for (const version of [clip, reversed]) {
+      const left = editor.clipMotionSlice(version, { ...version, length: 2 });
+      const right = editor.clipMotionSlice(version, { ...version, start: 4, length: 2 });
+      for (const time of [2, 3, 4, 5, 6]) {
+        const original = editor.clipSourceTime(version, time);
+        assert(closeEnough(editor.clipTimelineTime(version, original), time), 'El tiempo de origen y el de montaje deben ser inversos.');
+        assert(closeEnough(editor.clipSourceTime(time < 4 ? left : right, time), original), 'Dividir debe conservar los fotogramas.');
+      }
+    }
+  });
+
+  await test('Hora local de las grabaciones', () => {
+    const timestamp = editor.localRecordingTimestamp(new editor.Date(2026, 10, 27, 9, 51, 3));
+    assert(timestamp === '2026-11-27-09-51-03', 'El nombre debe usar la hora local y rellenar los ceros.');
+  });
+
+  await test('Estimación visible después de una pausa', () => {
+    let now = 0, label;
+    const estimate = editor.exportEstimate(() => now);
+    for (let second = 0; second <= 12; second++) {
+      now = second * 1000;
+      label = estimate(second * 0.002);
+      if (second < 12) assert(!label, 'Debe esperar a reunir muestras.');
+    }
+    assert(label, 'Con suficiente avance debe aparecer una estimación.');
+    now = 35000;
+    assert(estimate(0.026) === label, 'Con datos insuficientes tras una pausa conserva el último valor.');
+    assert(!estimate(1), 'Al finalizar se retira la estimación.');
+  });
+
+  await test('Lectura y guardado de ZIP con progreso por bytes', async () => {
+    const { file, total, writes, pictures } = await advancedFixture(editor);
+    const reads = [];
+    const { project, media } = await editor.openProjectPackage(file, new AbortController().signal, (done, size) => {
+      if (size === total) reads.push(done);
+    });
+    for (const events of [writes, reads]) {
+      assert(events.length >= 5 && events.at(-1) === total, 'Cada archivo contribuye al total de bytes.');
+      assert(events.every((bytes, index) => index === 0 || bytes > events[index - 1]), 'El avance debe ser creciente.');
+    }
+    assert(project.clips.length === 4 && media.size === 4, 'El ZIP debe contener clips y medios.');
+    for (const asset of pictures) {
+      const loaded = media.get(asset.id);
+      assert(loaded.name === asset.name && loaded.size === asset.size && loaded.type === 'image/png', 'Debe conservar el archivo vinculado.');
+    }
+    const corrupt = new Uint8Array(await file.arrayBuffer());
+    corrupt[45] ^= 1;
+    let rejected = false;
+    try { await editor.openProjectPackage(new File([corrupt], 'dañado.zip')); }
+    catch (error) { rejected = /dañados/.test(error.message); }
+    assert(rejected, 'Debe detectar cambios en el contenido del ZIP.');
+  });
+
+  await test('Cancelar la lectura o el guardado del ZIP', async () => {
+    const file = new Blob([new Uint8Array(131072)]);
+    const writeController = new AbortController();
+    const readController = new AbortController();
+    const fixture = await advancedFixture(editor);
+    for (const [controller, operation] of [
+      [writeController, () => editor.storeZip([{ name: 'dato', blob: file }], writeController.signal, () => writeController.abort())],
+      [readController, () => editor.openProjectPackage(fixture.file, readController.signal, () => readController.abort())],
+    ]) {
+      let aborted = false;
+      try { await operation(); } catch (error) { aborted = error.name === 'AbortError'; }
+      assert(controller.signal.aborted && aborted, 'Cancelar no debe devolver un ZIP ni un proyecto parcial.');
+    }
+  });
+
+  await test('Pantalla dividida e imagen en imagen', () => {
+    const left = editor.clipLayoutBox({ preset: 'split-horizontal', slot: 0 }, 1920, 1080);
+    const right = editor.clipLayoutBox({ preset: 'split-horizontal', slot: 1 }, 1920, 1080);
+    const inset = editor.clipLayoutBox({ preset: 'pip-bottom-right', slot: 0 }, 1920, 1080);
+    assert(left.x === 0 && right.x === 960 && left.width === right.width && right.width === 960, 'Las dos mitades deben cubrir el encuadre.');
+    assert(inset.x > 960 && inset.y > 540 && inset.x + inset.width < 1920, 'El recuadro debe quedar dentro de la esquina.');
+  });
+
+  await test('Cambiar una mitad a imagen en imagen limpia su antiguo compañero', async () => {
+    const { file } = await advancedFixture(editor);
+    assert(await editor.openProject(file, false, false), 'Debe abrir el ZIP con disposiciones antiguas y actuales.');
+    const clips = () => editor.projectContents().clips;
+    const [a, b, c, d] = clips();
+    editor.openClipLayout(a);
+    const dialog = [...editor.document.querySelectorAll('dialog[open]')].at(-1);
+    const [preset, first, second] = dialog.querySelectorAll('select');
+    preset.value = 'pip-bottom-right';
+    first.value = a.id;
+    second.value = '';
+    dialog.querySelector('form').requestSubmit();
+    assert(a.layout?.preset === 'pip-bottom-right' && !b.layout, 'El fondo debe recuperar toda la pantalla.');
+    assert(c.layout?.group === 'pareja-independiente' && d.layout?.group === c.layout.group, 'Una pareja distinta conserva su disposición.');
+    editor.document.getElementById('undo').click();
+    const [restoredA, restoredB] = clips();
+    assert(restoredA.layout?.slot === 0 && restoredB.layout?.slot === 1, 'Deshacer restaura las dos mitades.');
+  });
+
+  await test('Quitar la disposición de una mitad limpia la misma pareja', () => {
+    const clips = () => editor.projectContents().clips;
+    const [a, b, c, d] = clips();
+    editor.chooseClip(c, false);
+    editor.openAppliedEffects();
+    editor.document.querySelector('#effectsToRemove button[aria-label^="Eliminar"]').click();
+    assert(!c.layout && !d.layout, 'Quitar una mitad debe limpiar la pareja.');
+    assert(a.layout?.slot === 0 && b.layout?.slot === 1, 'La pareja antigua coincide con una disposición distinta y se conserva.');
+    editor.document.getElementById('undo').click();
+    assert(clips().every(clip => clip.layout), 'Deshacer recupera la disposición y su compañero.');
+  });
+
+  await test('Copiar pantalla dividida crea una pareja independiente', () => {
+    const clips = () => editor.projectContents().clips;
+    const pair = clips().filter(clip => clip.layout?.group === 'pareja-independiente');
+    editor.chooseClip(pair[0], false);
+    editor.chooseClip(pair[1], true);
+    editor.duplicateSelection();
+    const copies = clips().filter(clip => clip.start >= 3);
+    assert(copies.length === 2 && copies[0].layout?.group && copies[0].layout.group === copies[1].layout?.group &&
+      copies[0].layout.group !== pair[0].layout.group, 'La copia debe conservar ambas mitades con un identificador nuevo.');
+    editor.removeAppliedEffects([{ key: 'layout', clip: copies[0] }]);
+    assert(!copies[0].layout && !copies[1].layout && pair.every(clip => clip.layout), 'Quitar la copia no debe tocar el original.');
+  });
+
+  await test('Alto contraste y nombres accesibles', () => {
+    const document = editor.document;
+    const toggle = document.getElementById('toggleContrast');
+    const before = toggle.getAttribute('aria-pressed');
+    toggle.click();
+    assert(toggle.getAttribute('aria-pressed') !== before, 'El estado del botón se comunica a lectores de pantalla.');
+    assert(document.querySelector('[aria-label="Pistas y clips"]') && document.querySelector('a[href="#scroller"]'),
+      'La línea de tiempo tiene un nombre y un enlace para saltar hasta ella.');
+    toggle.click();
+  });
+}

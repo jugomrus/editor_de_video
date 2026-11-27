@@ -37,7 +37,7 @@ async function readStoredZipIndex(file) {
   return { entries, limit: offset, decoder };
 }
 
-async function readPackageEntry(file, index, name, expectedSize) {
+async function readPackageEntry(file, index, name, expectedSize, signal, onBytes) {
   const entry = index.entries.get(name);
   if (!entry || (expectedSize !== undefined && entry.size !== expectedSize)) throw new Error('Faltan datos del montaje o de sus medios.');
   const { local, size, crc, label } = entry;
@@ -48,14 +48,17 @@ async function readPackageEntry(file, index, name, expectedSize) {
   const start = local + 30 + label + header.getUint16(28, true);
   if (start + size > index.limit) throw new Error('El ZIP está incompleto.');
   const blob = file.slice(start, start + size);
-  if (await zipChecksum(blob, new AbortController().signal) !== crc) throw new Error('El ZIP contiene datos dañados.');
+  if (await zipChecksum(blob, signal, onBytes) !== crc) throw new Error('El ZIP contiene datos dañados.');
   return blob;
 }
 
-async function openProjectPackage(file) {
-  notice('Comprobando el proyecto empaquetado…');
+async function openProjectPackage(file, signal = new AbortController().signal, onProgress = () => {}) {
   const index = await readStoredZipIndex(file);
-  const meta = await readPackageEntry(file, index, projectArchiveName);
+  signal.throwIfAborted();
+  const total = [...index.entries.values()].reduce((sum, entry) => sum + entry.size, 0);
+  let processed = 0;
+  const onBytes = bytes => { processed += bytes; onProgress(processed, total); };
+  const meta = await readPackageEntry(file, index, projectArchiveName, undefined, signal, onBytes);
   const raw = JSON.parse(await meta.text());
   const project = readProject(raw);
   if (!project || raw.packageVersion !== 1 || !Array.isArray(raw.mediaTypes) || raw.mediaTypes.length !== project.assets.length) {
@@ -63,20 +66,48 @@ async function openProjectPackage(file) {
   }
   const media = new Map();
   for (const [position, asset] of project.assets.entries()) {
-    const blob = await readPackageEntry(file, index, packageMediaName(position), asset.size);
+    const blob = await readPackageEntry(file, index, packageMediaName(position), asset.size, signal, onBytes);
     const type = raw.mediaTypes[position];
     if (typeof type !== 'string' || type.length > 100 || type && !/^(audio|video|image)\/[\w.+-]+$/i.test(type)) {
       throw new Error('Tipo de archivo multimedia no válido.');
     }
     media.set(asset.id, new File([blob], asset.name, { type, lastModified: asset.modified }));
-    notice('Comprobando el proyecto empaquetado · ' + (position + 1) + ' / ' + project.assets.length);
   }
+  signal.throwIfAborted();
   return { project, media };
 }
 
 function packageType(file) {
   const type = file.type.split(';')[0].trim();
   return /^(audio|video|image)\/[\w.+-]+$/i.test(type) ? type : '';
+}
+
+async function withPackageProgress(title, activity, operation) {
+  const dialog = makeEditorDialog(title);
+  const progress = element('progress');
+  progress.max = 100;
+  progress.setAttribute('aria-label', activity);
+  const status = element('p', 'hint', activity + '…');
+  const controller = new AbortController();
+  const report = (done, total) => {
+    if (!total || !dialog.open) return;
+    const percent = Math.floor(done * 100 / total);
+    if (progress.hasAttribute('value') && progress.value === percent) return;
+    progress.value = percent;
+    status.textContent = activity + ' · ' + percent + ' %';
+  };
+  dialog.addEventListener('cancel', () => controller.abort(), { once: true });
+  dialog.addEventListener('close', () => controller.abort(), { once: true });
+  dialog.querySelector('form').append(status, progress, effectAction('Cancelar', () => {
+    controller.abort();
+    dialog.close();
+  }));
+  dialog.showModal();
+  try {
+    const result = await operation(controller.signal, report);
+    controller.signal.throwIfAborted();
+    return result;
+  } finally { if (dialog.open) dialog.close(); }
 }
 
 async function saveProjectPackage() {
@@ -92,16 +123,9 @@ async function saveProjectPackage() {
   const files = state.assets.map((asset, index) => ({ name: packageMediaName(index), blob: asset.file }));
   const metadata = { ...project, packageVersion: 1, mediaTypes: files.map(item => packageType(item.blob)) };
   files.unshift({ name: projectArchiveName, blob: new Blob([JSON.stringify(metadata)], { type: 'application/json' }) });
-  const dialog = makeEditorDialog('Guardando proyecto con medios');
-  const status = element('p', 'hint', 'Empaquetando ' + state.assets.length + ' archivos…');
-  status.setAttribute('role', 'status');
-  const controller = new AbortController();
-  dialog.addEventListener('close', () => controller.abort(), { once: true });
-  dialog.querySelector('form').append(status, effectAction('Cancelar', () => dialog.close()));
-  dialog.showModal();
   try {
-    const archive = await storeZip(files, controller.signal);
-    controller.signal.throwIfAborted();
+    const archive = await withPackageProgress('Guardando proyecto con medios', 'Empaquetando medios',
+      (signal, report) => storeZip(files, signal, report));
     const name = safeLocalFilename(project.name.trim() || 'Proyecto') + '.zip';
     downloadLocalFile(archive, name);
     savedProject = JSON.stringify(project);
@@ -110,8 +134,8 @@ async function saveProjectPackage() {
     writeRecovery();
     notice('Proyecto con medios guardado en un archivo ZIP.');
   } catch (error) {
-    if (error.name !== 'AbortError') notice(error.message);
-  } finally { if (dialog.open) dialog.close(); }
+    notice(error.name === 'AbortError' ? 'Guardado cancelado.' : error.message);
+  }
 }
 
 function relinkSpecificAsset(asset) {

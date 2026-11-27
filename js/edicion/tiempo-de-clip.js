@@ -20,7 +20,11 @@ function clipSourceTime(clip, time) {
 }
 
 function visualSourceTime(clip, time) {
-  return Math.max(0, clipSourceTime(clip, time) - (clip.reverse ? 0.00001 : 0));
+  const source = clipSourceTime(clip, time);
+  if (!clip.reverse) return Math.max(0, source);
+  const fps = assetOf(clip.asset)?.frameRate ?? outputFrameRate;
+  const halfFrame = Math.min(0.5 / fps, clipSourceLength(clip) / 2);
+  return Math.max(0, source - halfFrame);
 }
 
 function clipTimelineTime(clip, time) {

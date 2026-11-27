@@ -10,7 +10,42 @@ const layoutPresets = {
 };
 
 function validClipLayout(layout) {
-  return Boolean(layout && Object.hasOwn(layoutPresets, layout.preset) && (layout.slot === 0 || layout.slot === 1));
+  return Boolean(layout && Object.hasOwn(layoutPresets, layout.preset) && (layout.slot === 0 || layout.slot === 1) &&
+    (layout.group === undefined || (layout.preset.startsWith('split-') && typeof layout.group === 'string' &&
+      layout.group.length > 0 && layout.group.length <= 80)));
+}
+
+function layoutsOverlap(a, b) {
+  return a.id !== b.id && a.start < endOf(b) - epsilon && b.start < endOf(a) - epsilon;
+}
+
+function relatedSplitClips(clip, clips = state.clips) {
+  const layout = clip.layout;
+  if (!layout?.preset.startsWith('split-')) return [];
+  if (layout.group) return clips.filter(item => item.id !== clip.id &&
+    item.layout?.group === layout.group && item.layout.preset === layout.preset);
+  const matching = item => !item.layout?.group && item.layout?.preset === layout.preset &&
+    item.layout.slot !== layout.slot && layoutsOverlap(clip, item);
+  const matches = clips.filter(matching);
+  if (matches.length !== 1) return [];
+  const [candidate] = matches;
+  const peers = clips.filter(item => !item.layout?.group && item.layout?.preset === layout.preset &&
+    item.layout.slot === layout.slot && layoutsOverlap(candidate, item));
+  return peers.length === 1 ? matches : [];
+}
+
+function clearClipLayout(clip) {
+  for (const companion of relatedSplitClips(clip)) delete companion.layout;
+  delete clip.layout;
+}
+
+function layoutForPaste(clip, clips, groups) {
+  const layout = clip.layout;
+  if (!layout?.preset.startsWith('split-')) return layout;
+  const opposing = relatedSplitClips(clip, clips).filter(item => item.layout.slot !== layout.slot && layoutsOverlap(clip, item));
+  if (!opposing.length) return undefined;
+  const key = layout.group ?? JSON.stringify([clip.id, opposing[0].id].sort());
+  return { ...layout, group: remapLink(key, groups) };
 }
 
 function clipLayoutBox(layout, width, height) {
@@ -73,9 +108,8 @@ function openClipLayout(clip) {
   const first = choice('Clip principal de la disposición', options);
   first.value = firstClip.id;
   const second = choice('Segundo clip', [['', 'Usar el fondo de las pistas inferiores'], ...options]);
-  const overlap = (a, b) => a !== b && a.start < endOf(b) - epsilon && b.start < endOf(a) - epsilon;
-  const pair = candidates.find(item => overlap(firstClip, item) && item.layout?.preset === firstClip.layout?.preset &&
-    item.layout?.slot !== firstClip.layout?.slot) ?? candidates.find(item => overlap(firstClip, item));
+  const pair = relatedSplitClips(firstClip).find(item => candidates.includes(item) && layoutsOverlap(firstClip, item) &&
+    item.layout.slot !== firstClip.layout.slot) ?? candidates.find(item => layoutsOverlap(firstClip, item));
   if (firstClip.layout?.slot === 1 && pair?.layout?.slot === 0 && pair.layout.preset === firstClip.layout.preset) {
     first.value = pair.id;
     second.value = firstClip.id;
@@ -96,17 +130,19 @@ function openClipLayout(clip) {
     const a = candidates.find(item => item.id === first.value);
     const b = candidates.find(item => item.id === second.value);
     const divided = preset.value.startsWith('split');
-    if (!a || (b && !overlap(a, b)) || (divided && !b)) {
+    if (!a || (b && !layoutsOverlap(a, b)) || (divided && !b)) {
       status.textContent = 'Selecciona dos clips distintos en pistas que coincidan en el tiempo.';
       return;
     }
     recordEdit();
-    if (!divided && candidates.some(item => overlap(a, item) && item.track < a.track)) a.track = prependVisualTrack();
-    a.layout = { preset: preset.value, slot: 0 };
-    if (b) {
-      if (divided) b.layout = { preset: preset.value, slot: 1 };
-      else delete b.layout;
-    }
+    if (!divided && candidates.some(item => layoutsOverlap(a, item) && item.track < a.track)) a.track = prependVisualTrack();
+    clearClipLayout(a);
+    if (b) clearClipLayout(b);
+    if (divided) {
+      const group = id();
+      a.layout = { preset: preset.value, slot: 0, group };
+      b.layout = { preset: preset.value, slot: 1, group };
+    } else a.layout = { preset: preset.value, slot: 0 };
     state.selection = clipSelection(b ? [a, b] : [a]);
     state.active = a.track;
     state.time = b ? Math.max(a.start, b.start) : Math.max(a.start, Math.min(state.time, endOf(a) - epsilon));

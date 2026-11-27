@@ -228,7 +228,7 @@ function syncComposition(force) {
     const blend = clipCrossfade(clip, state.time);
     layer.depth = String((state.tracks.length - clip.track) * 2 + Number(Boolean(blend?.incoming)));
     if (layer.player) {
-      const proxy = playing && !reversePlayback && !clip.reverse ? proxyFor(asset) : null;
+      const proxy = playing ? proxyFor(asset) : null;
       connectPlayer(layer.player, proxy ?? asset, clip.id, visualSourceTime(clip, state.time), force, clipPlaybackRate(clip, state.time), Boolean(clip.reverse));
     }
     else if (!isGeneratedClip(clip) && layer.url !== asset.url) { layer.url = asset.url; layer.media.src = asset.url; }

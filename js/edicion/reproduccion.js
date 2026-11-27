@@ -10,7 +10,8 @@ function resetPlayer(player) {
 }
 function positionPlayer(player) {
   if (player.target === null || player.media.readyState < 1) return;
-  player.media.currentTime = Math.min(player.target, player.media.duration);
+  const last = player.media.duration - 0.00001;
+  player.media.currentTime = Math.max(0, Math.min(player.target, last));
   player.target = null;
 }
 function connectPlayer(player, asset, key, time, force, rate = 1, seekOnly = false) {

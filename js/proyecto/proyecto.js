@@ -148,7 +148,8 @@ async function openProject(file, recovering = false, remember = true) {
   $('import').disabled = $('open').disabled = true;
   try {
     const bundle = /\.zip$/i.test(file.name ?? '');
-    const contents = bundle ? await openProjectPackage(file) : { project: readProject(JSON.parse(await file.text())) };
+    const contents = bundle ? await withPackageProgress('Abriendo proyecto con medios', 'Comprobando archivos',
+      (signal, report) => openProjectPackage(file, signal, report)) : { project: readProject(JSON.parse(await file.text())) };
     const { project, media } = contents;
     if (!project) throw new Error('Formato de proyecto inválido');
     if (dirty && !confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?')) return;
@@ -196,7 +197,8 @@ async function openProject(file, recovering = false, remember = true) {
     opened = true;
     return true;
   } catch (error) {
-    notice('No se ha podido abrir el proyecto. ' + (/\.zip$/i.test(file.name ?? '') ? error.message : 'Selecciona un JSON o ZIP guardado con este editor.'));
+    if (error.name === 'AbortError') notice('Apertura cancelada.');
+    else notice('No se ha podido abrir el proyecto. ' + (/\.zip$/i.test(file.name ?? '') ? error.message : 'Selecciona un JSON o ZIP guardado con este editor.'));
   }
   finally {
     busy = false;

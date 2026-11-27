@@ -4,23 +4,33 @@ const zipCrcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
   return value;
 });
-async function zipChecksum(blob, signal) {
-  let crc = 0xffffffff;
+async function zipChecksum(blob, signal, onBytes) {
+  let crc = 0xffffffff, sinceYield = 0;
   const reader = blob.stream().getReader();
   try {
     while (true) {
       signal.throwIfAborted();
       const { value, done } = await reader.read();
       if (done) return (crc ^ 0xffffffff) >>> 0;
-      for (const byte of value) crc = (crc >>> 8) ^ zipCrcTable[(crc ^ byte) & 255];
+      for (let index = 0; index < value.length; index++) crc = (crc >>> 8) ^ zipCrcTable[(crc ^ value[index]) & 255];
+      if (onBytes) {
+        onBytes(value.byteLength);
+        sinceYield += value.byteLength;
+        if (sinceYield >= 8 * 1024 * 1024) {
+          sinceYield = 0;
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      }
     }
   } finally { await reader.cancel(); }
 }
 
-async function storeZip(files, signal) {
+async function storeZip(files, signal, onProgress) {
   if (files.length > 65535) throw new Error('El ZIP admite hasta 65.535 archivos.');
   const utf8 = new TextEncoder(), parts = [], directory = [];
-  let offset = 0, directorySize = 0;
+  let offset = 0, directorySize = 0, processed = 0;
+  const total = files.reduce((sum, file) => sum + file.blob.size, 0);
+  const onBytes = bytes => { processed += bytes; onProgress?.(processed, total); };
   const header = (length, signature) => {
     const bytes = new Uint8Array(length);
     const view = new DataView(bytes.buffer);
@@ -30,7 +40,7 @@ async function storeZip(files, signal) {
   for (const { name, blob } of files) {
     const label = utf8.encode(name);
     if (offset + blob.size + 30 + label.length > 0xffffffff) throw new Error('El ZIP supera 4 GB. Guarda los vídeos en una carpeta.');
-    const crc = await zipChecksum(blob, signal);
+    const crc = await zipChecksum(blob, signal, onProgress ? onBytes : undefined);
     const local = header(30, 0x04034b50), central = header(46, 0x02014b50);
     local.view.setUint16(4, 20, true);
     local.view.setUint16(6, 0x0800, true);
