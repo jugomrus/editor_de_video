@@ -350,7 +350,6 @@ function splitClips(track) {
   recordEdit();
   // Cada tramo se selecciona por separado al empezar a arrastrarlo.
   state.selection.clear();
-  state.clips.filter(clip => targets.has(clip.id)).forEach(identifyLegacySplitPair);
   const rightLinks = new Map(), outgoingCuts = new Map();
   const clips = state.clips.flatMap(clip => {
     if (!targets.has(clip.id)) return [clip];

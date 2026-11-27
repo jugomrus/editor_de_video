@@ -138,6 +138,7 @@ function readProject(project) {
   if (!Number.isFinite(fade) || fade < 0 || fade > 30) return null;
   const markers = project.markers ?? [];
   if (!validTimelineMarkers(markers)) return null;
+  restoreClipLayouts(clips);
   return { name: project.name, markers, output: project.output, assets, tracks, clips, transitions, fonts, endingFade: fade };
 }
 async function openProject(file, recovering = false, remember = true) {

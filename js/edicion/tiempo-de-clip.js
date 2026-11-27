@@ -47,7 +47,6 @@ function clipMotionSlice(clip, next) {
     next.rate = (from + to) / 2;
     next.ramp = { from, to };
   }
-  sliceClipLayout(clip, next);
   return next;
 }
 

@@ -1,6 +1,6 @@
 'use strict';
 
-async function advancedFixture(editor) {
+async function advancedFixture(editor, length = 3) {
   const pictures = [];
   for (const [index, color] of ['red', 'blue', 'green', 'orange'].entries()) {
     const canvas = document.createElement('canvas');
@@ -18,7 +18,7 @@ async function advancedFixture(editor) {
     tracks: pictures.map((_, index) => ({ kind: 'video', name: 'Vídeo ' + (index + 1), muted: false })),
     assets: pictures.map(({ blob, ...asset }) => asset),
     clips: pictures.map((picture, index) => ({ id: 'clip-' + index, asset: picture.id, track: index,
-      start: 0, offset: 0, length: 3, layout: { preset: 'split-horizontal', slot: index % 2,
+      start: 0, offset: 0, length, layout: { preset: 'split-horizontal', slot: index % 2,
         ...(index >= 2 ? { group: 'pareja-independiente' } : {}) } })),
   };
   const files = [{ name: 'proyecto.json', blob: new Blob([JSON.stringify(meta)]) },
@@ -165,10 +165,11 @@ async function runAdvancedEditorTests(editor, test) {
       assert(!boxAt(left, 1) && !boxAt(b, 1), 'El tramo retirado debe recuperar el encuadre completo.');
       assert(boxAt(right, 1.5)?.x === 0 && boxAt(b, 1.5)?.x === 320,
         'Desde el punto de corte deben verse las dos mitades.');
-      const saved = editor.readProject(JSON.parse(JSON.stringify(editor.projectContents())));
-      assert(saved && !boxAt(saved.clips.find(clip => clip.id === b.id), 1), 'El tramo liberado se conserva al leer el proyecto.');
-      const tail = editor.clipMotionSlice(b, { ...b, start: 1.5, length: 1.5 });
-      assert(!tail.layout?.inactive && boxAt(tail, 1.5)?.x === 320, 'Recortar el compañero conserva la disposición del tramo restante.');
+      const previousFormat = JSON.parse(JSON.stringify(editor.projectContents()));
+      previousFormat.clips.find(clip => clip.id === b.id).layout.inactive = [[0, 0.5]];
+      const saved = editor.readProject(previousFormat)?.clips.find(clip => clip.id === b.id);
+      assert(saved && !('inactive' in saved.layout) && !boxAt(saved, 1) && boxAt(saved, 2)?.x === 320,
+        'Al abrir un proyecto anterior se descartan los intervalos y se conserva la pareja.');
       undo.click();
       assert(boxAt(clips().find(clip => clip.id === b.id), 1)?.x === 320, 'Deshacer restaura la mitad del compañero.');
       undo.click();
@@ -207,6 +208,41 @@ async function runAdvancedEditorTests(editor, test) {
       editor.confirm = originalConfirm;
       editor.openProjectPackage = originalOpen;
     }
+  });
+
+  await test('La pantalla dividida sigue el solapamiento al mover, ralentizar y recortar', async () => {
+    const { file } = await advancedFixture(editor, 6);
+    assert(await editor.openProject(file, false, false), 'Debe abrir el proyecto de seis segundos.');
+    const clips = () => editor.projectContents().clips;
+    const [a, b] = clips();
+    const currentB = () => clips().find(clip => clip.id === b.id);
+    editor.chooseClip(a, false);
+    editor.seek(3);
+    editor.splitClips();
+    const a2Id = clips().find(clip => clip.track === a.track && clip.start === 3).id;
+    const currentA2 = () => clips().find(clip => clip.id === a2Id);
+    editor.removeAppliedEffects([{ key: 'layout', clip: clips().find(clip => clip.id === a.id) }]);
+    const boxAt = (clip, time) => editor.visualLayerAt(clip, { naturalWidth: 64, naturalHeight: 36 },
+      640, 360, 'contain', time).box;
+    const assertSplit = at => assert(boxAt(currentA2(), at)?.x === 0 && boxAt(currentB(), at)?.x === 320,
+      'Los dos clips ocupan su mitad a los ' + at + ' s.');
+    editor.chooseClip(currentB(), false);
+    const moveB = start => assert(editor.moveClips([{ ...currentB(), start }]), 'Debe poder mover B.');
+    moveB(2);
+    assert(!boxAt(currentB(), 2.5) && !boxAt(currentB(), 6), 'B recupera el encuadre completo fuera del solapamiento.');
+    assertSplit(4);
+    moveB(7);
+    assert(!boxAt(currentA2(), 4) && !boxAt(currentB(), 8), 'Cada mitad ocupa el encuadre completo si se separan.');
+    moveB(0);
+    assertSplit(3);
+    editor.editClips(editor.planClipRate(currentB(), 0.5), 'Velocidad al 50 %.');
+    assert(currentB().length === 12 && !boxAt(currentB(), 2.5) && !boxAt(currentB(), 6),
+      'Al duplicar la duración de B, la pantalla dividida sigue limitada a los segundos 3–6.');
+    assertSplit(3);
+    const trim = editor.trimmedClip(currentA2(), 'end', -1.5);
+    assert(editor.applyClipTrim(currentA2(), [trim]), 'Debe recortar A2.');
+    assertSplit(4);
+    assert(!boxAt(currentB(), 4.5), 'B vuelve al encuadre completo en el nuevo final de A2.');
   });
 
   await test('Alto contraste y nombres accesibles', () => {
