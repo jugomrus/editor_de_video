@@ -99,7 +99,7 @@ $('openPosition').onclick = () => {
   positionX.value = Number((position.x * 100).toFixed(4));
   positionY.value = Number((position.y * 100).toFixed(4));
   positionPreset.value = '';
-  $('positionHint').textContent = (clip.layout ? 'Los porcentajes se miden dentro de la sección asignada.' :
+  $('positionHint').textContent = (clipLayoutAt(clip, state.time) ? 'Los porcentajes se miden dentro de la sección asignada.' :
     'Los porcentajes se miden desde la izquierda y desde arriba.') +
     (clip.cameraKeys?.length ? ' El ajuste se guarda como fotograma clave en el cursor.' : '');
   positionDialog.showModal();

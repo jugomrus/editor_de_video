@@ -142,17 +142,19 @@ function readProject(project) {
 }
 async function openProject(file, recovering = false, remember = true) {
   if (!file || busy) return;
+  const bundle = /\.zip$/i.test(file.name ?? '');
+  const confirmOpen = () => !dirty || confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?');
+  if (bundle && !confirmOpen()) { notice('Apertura cancelada.'); return; }
   busy = true;
   let opened = false;
   updateHistoryButtons();
   $('import').disabled = $('open').disabled = true;
   try {
-    const bundle = /\.zip$/i.test(file.name ?? '');
     const contents = bundle ? await withPackageProgress('Abriendo proyecto con medios', 'Comprobando archivos',
       (signal, report) => openProjectPackage(file, signal, report)) : { project: readProject(JSON.parse(await file.text())) };
     const { project, media } = contents;
     if (!project) throw new Error('Formato de proyecto inválido');
-    if (dirty && !confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?')) return;
+    if (!bundle && !confirmOpen()) return;
     const families = new Set(project.clips.flatMap(clip => [clip.text?.family, clip.subtitles?.style.family, clip.chart?.style.family]).filter(Boolean));
     const [fonts, bundled] = await Promise.all([
       Promise.all(project.fonts.map(font => loadTextFont(font))),
@@ -198,7 +200,7 @@ async function openProject(file, recovering = false, remember = true) {
     return true;
   } catch (error) {
     if (error.name === 'AbortError') notice('Apertura cancelada.');
-    else notice('No se ha podido abrir el proyecto. ' + (/\.zip$/i.test(file.name ?? '') ? error.message : 'Selecciona un JSON o ZIP guardado con este editor.'));
+    else notice('No se ha podido abrir el proyecto. ' + (bundle ? error.message : 'Selecciona un JSON o ZIP guardado con este editor.'));
   }
   finally {
     busy = false;

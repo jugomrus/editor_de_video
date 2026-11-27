@@ -12,7 +12,11 @@ const layoutPresets = {
 function validClipLayout(layout) {
   return Boolean(layout && Object.hasOwn(layoutPresets, layout.preset) && (layout.slot === 0 || layout.slot === 1) &&
     (layout.group === undefined || (layout.preset.startsWith('split-') && typeof layout.group === 'string' &&
-      layout.group.length > 0 && layout.group.length <= 80)));
+      layout.group.length > 0 && layout.group.length <= 80)) &&
+    (layout.inactive === undefined || (layout.preset.startsWith('split-') && Array.isArray(layout.inactive) &&
+      layout.inactive.every((range, index, ranges) => Array.isArray(range) && range.length === 2 &&
+        range.every(value => Number.isFinite(value) && value >= 0 && value <= 1) &&
+        range[0] < range[1] && (!index || range[0] > ranges[index - 1][1])))));
 }
 
 function layoutsOverlap(a, b) {
@@ -35,8 +39,68 @@ function relatedSplitClips(clip, clips = state.clips) {
 }
 
 function clearClipLayout(clip) {
-  for (const companion of relatedSplitClips(clip)) delete companion.layout;
+  for (const companion of relatedSplitClips(clip)) {
+    if (companion.layout.slot === clip.layout.slot || !layoutsOverlap(clip, companion)) continue;
+    const inactive = activeLayoutRanges(clip).map(([start, end]) => layoutRangeIn(companion, start, end));
+    setLayoutRanges(companion, [...(companion.layout.inactive ?? []), ...inactive]);
+  }
   delete clip.layout;
+}
+
+function identifyLegacySplitPair(clip) {
+  if (clip.layout?.group) return;
+  const [companion] = relatedSplitClips(clip);
+  if (!companion) return;
+  const group = id();
+  clip.layout = { ...clip.layout, group };
+  companion.layout = { ...companion.layout, group };
+}
+
+// Los intervalos sin disposición son proporciones de la duración del clip.
+function layoutRangeIn(clip, start, end) {
+  return [start, end].map(time => time <= clip.start ? 0 : time >= endOf(clip) ? 1 : (time - clip.start) / clip.length);
+}
+
+function activeLayoutRanges(clip) {
+  const ranges = [];
+  let start = clip.start;
+  for (const [from, to] of clip.layout.inactive ?? []) {
+    const end = clip.start + from * clip.length;
+    if (start < end) ranges.push([start, end]);
+    start = clip.start + to * clip.length;
+  }
+  if (start < endOf(clip)) ranges.push([start, endOf(clip)]);
+  return ranges;
+}
+
+function setLayoutRanges(clip, ranges) {
+  const inactive = [];
+  for (const [start, end] of ranges.sort((a, b) => a[0] - b[0])) {
+    if ((end - start) * clip.length <= epsilon) continue;
+    const last = inactive.at(-1);
+    if (last && (start - last[1]) * clip.length <= epsilon) last[1] = Math.max(last[1], end);
+    else inactive.push([start, end]);
+  }
+  if (inactive.length === 1 && inactive[0][0] === 0 && inactive[0][1] === 1) {
+    delete clip.layout;
+    return;
+  }
+  const { inactive: previous, ...layout } = clip.layout;
+  clip.layout = inactive.length ? { ...layout, inactive } : layout;
+}
+
+function sliceClipLayout(clip, next) {
+  if (!clip.layout?.inactive) return;
+  setLayoutRanges(next, clip.layout.inactive.map(([start, end]) =>
+    layoutRangeIn(next, clip.start + start * clip.length, clip.start + end * clip.length)));
+}
+
+function clipLayoutAt(clip, time) {
+  const layout = clip.layout;
+  if (layout?.inactive?.some(([start, end]) =>
+    (start === 0 || time >= clip.start + start * clip.length) &&
+    (end === 1 || time < clip.start + end * clip.length))) return null;
+  return layout;
 }
 
 function layoutForPaste(clip, clips, groups) {

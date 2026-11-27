@@ -148,6 +148,33 @@ async function runAdvancedEditorTests(editor, test) {
     assert(clips().every(clip => clip.layout), 'Deshacer recupera la disposición y su compañero.');
   });
 
+  await test('Quitar pantalla dividida solo libera el tramo coincidente', () => {
+    const clips = () => editor.projectContents().clips;
+    const source = { naturalWidth: 64, naturalHeight: 36 };
+    const boxAt = (clip, time) => editor.visualLayerAt(clip, source, 640, 360, 'contain', time).box;
+    const undo = editor.document.getElementById('undo');
+    for (const index of [0, 2]) {
+      const [a, b] = clips().slice(index, index + 2);
+      editor.chooseClip(a, false);
+      editor.seek(1.5);
+      editor.splitClips();
+      const [left, right] = clips().filter(clip => clip.track === a.track);
+      editor.chooseClip(left, false);
+      editor.openAppliedEffects();
+      editor.document.querySelector('#effectsToRemove button[aria-label^="Eliminar"]').click();
+      assert(!boxAt(left, 1) && !boxAt(b, 1), 'El tramo retirado debe recuperar el encuadre completo.');
+      assert(boxAt(right, 1.5)?.x === 0 && boxAt(b, 1.5)?.x === 320,
+        'Desde el punto de corte deben verse las dos mitades.');
+      const saved = editor.readProject(JSON.parse(JSON.stringify(editor.projectContents())));
+      assert(saved && !boxAt(saved.clips.find(clip => clip.id === b.id), 1), 'El tramo liberado se conserva al leer el proyecto.');
+      const tail = editor.clipMotionSlice(b, { ...b, start: 1.5, length: 1.5 });
+      assert(!tail.layout?.inactive && boxAt(tail, 1.5)?.x === 320, 'Recortar el compañero conserva la disposición del tramo restante.');
+      undo.click();
+      assert(boxAt(clips().find(clip => clip.id === b.id), 1)?.x === 320, 'Deshacer restaura la mitad del compañero.');
+      undo.click();
+    }
+  });
+
   await test('Copiar pantalla dividida crea una pareja independiente', () => {
     const clips = () => editor.projectContents().clips;
     const pair = clips().filter(clip => clip.layout?.group === 'pareja-independiente');
@@ -159,6 +186,27 @@ async function runAdvancedEditorTests(editor, test) {
       copies[0].layout.group !== pair[0].layout.group, 'La copia debe conservar ambas mitades con un identificador nuevo.');
     editor.removeAppliedEffects([{ key: 'layout', clip: copies[0] }]);
     assert(!copies[0].layout && !copies[1].layout && pair.every(clip => clip.layout), 'Quitar la copia no debe tocar el original.');
+  });
+
+  await test('El ZIP pide permiso antes de comprobar los archivos', async () => {
+    const { file } = await advancedFixture(editor);
+    const originalConfirm = editor.confirm, originalOpen = editor.openProjectPackage;
+    const previous = editor.projectContents().clips, order = [];
+    let accept = false;
+    editor.confirm = () => { order.push('confirmar'); return accept; };
+    editor.openProjectPackage = (...args) => { order.push('leer'); return originalOpen(...args); };
+    try {
+      await editor.openProject(file, false, false);
+      assert(order.join() === 'confirmar' && editor.projectContents().clips === previous,
+        'Cancelar debe dejar el proyecto abierto intacto y evitar la lectura.');
+      order.length = 0;
+      accept = true;
+      assert(await editor.openProject(file, false, false), 'Aceptar debe abrir el ZIP.');
+      assert(order.join() === 'confirmar,leer', 'La confirmación debe preceder a la lectura y aparecer una sola vez.');
+    } finally {
+      editor.confirm = originalConfirm;
+      editor.openProjectPackage = originalOpen;
+    }
   });
 
   await test('Alto contraste y nombres accesibles', () => {

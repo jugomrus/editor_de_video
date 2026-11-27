@@ -25,9 +25,10 @@ function visualLayerAt(clip, source, width, height, fit, time, draft) {
   const crop = clipCropBounds(clip.crop, source);
   visual.color = clip.color;
   const dimensions = crop ? { videoWidth: crop.w, videoHeight: crop.h } : source;
-  const box = clipLayoutBox(clip.layout, width, height);
+  const layout = clipLayoutAt(clip, time);
+  const box = clipLayoutBox(layout, width, height);
   let placement = visual;
-  if (box) fit = clip.layout.preset.startsWith('split') ? 'cover' : 'contain';
+  if (box) fit = layout.preset.startsWith('split') ? 'cover' : 'contain';
   if (clip.brandLogoWidth) {
     const mediaWidth = dimensions?.naturalWidth || dimensions?.videoWidth || width;
     const mediaHeight = dimensions?.naturalHeight || dimensions?.videoHeight || height;
