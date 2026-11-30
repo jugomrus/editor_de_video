@@ -297,7 +297,7 @@ document.addEventListener('keydown', event => {
     if (!$(shortcut).disabled) $(shortcut).click();
     return;
   }
-  const action = modifier ? { x: 'cut', c: 'copy', v: 'paste' }[key] :
+  const action = modifier ? { a: 'selectAll', x: 'cut', c: 'copy', v: 'paste' }[key] :
     { delete: event.shiftKey ? 'rippleDelete' : 'remove' }[key];
   if (action && !$(action).disabled) { event.preventDefault(); $(action).click(); }
 });

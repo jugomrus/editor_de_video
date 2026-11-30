@@ -66,6 +66,9 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .bar button,.asset button:not(.assetTitle){font-size:13px}
 #scroller{overflow:auto;max-height:340px;min-height:100px;position:relative;--label:148px}
 #board{position:relative;width:max-content;min-width:100%;background:#141a16}
+#board.selectingArea{user-select:none}
+.areaSelection{position:absolute;pointer-events:none;z-index:4;border:1px dashed #8ce1ff;background:#49b7e533}
+.clip.areaHit{outline:2px solid #8ce1ff;outline-offset:-2px}
 .row{display:flex;min-width:100%}
 .trackLabel{position:sticky;left:0;z-index:4;flex:0 0 var(--label);background:#1c261f;border-right:1px solid #46574b;border-bottom:1px solid var(--line);padding:0 9px;display:flex;align-items:center;gap:4px;font-size:13px}
 .trackLabel.active{color:var(--accent);box-shadow:inset 3px 0 var(--accent)}

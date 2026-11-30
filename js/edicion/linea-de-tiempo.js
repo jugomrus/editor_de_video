@@ -97,7 +97,7 @@ function renderTimeline() {
     lane.style.width = width + 'px';
     lane.style.backgroundSize = (interval * scale) + 'px 100%';
     lane.addEventListener('click', event => {
-      if (event.target !== lane) return;
+      if (event.target !== lane || areaSelectionConsumedClick(event)) return;
       state.selection.clear(); activate();
       seek((event.clientX - lane.getBoundingClientRect().left) / scale);
     });

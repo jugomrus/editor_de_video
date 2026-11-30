@@ -15,6 +15,8 @@
 .highContrast :is(.compositionOutline,.playhead,.timelineMarker,.trimHandle,.snapGuide){border-color:var(--accent)}
 .highContrast :is(.playhead,.snapGuide){background:var(--accent)}
 .highContrast :focus-visible{outline-color:var(--accent)}
+.highContrast .areaSelection{border-color:#7fffff;background:#00ffff33}
+.highContrast .clip.areaHit{outline-color:#7fffff}
 @media(forced-colors:active){
   .clip[aria-pressed=true],button[aria-pressed=true]{border:2px solid Highlight}
   :focus-visible{outline:3px solid Highlight}

@@ -66,6 +66,8 @@ const shortcutRows = [
   ['← / → o , / .', 'Fotograma anterior o siguiente'], ['I / O', 'Marcar entrada y salida para reproducir un tramo'],
   ['S', 'Dividir en el cursor'], ['M', 'Añadir o editar un marcador'], ['Supr / Mayús + Supr', 'Eliminar clips o eliminar y cerrar hueco'],
   ['Mayús + Intro sobre un clip', 'Añadir o quitar de la selección'], ['F2 sobre un clip', 'Editar texto o elemento generado, o mover un archivo a un tiempo exacto'],
+  ['Arrastrar desde una pista vacía', 'Seleccionar por área. Mayús añade y Ctrl o Cmd alterna la selección'],
+  ['Ctrl + A / Cmd + A', 'Seleccionar todos los clips'],
   ['Ctrl + D', 'Duplicar la selección'], ['+ / −', 'Ampliar o reducir la línea de tiempo'],
   ['Ctrl + X / C / V', 'Cortar, copiar y pegar'], ['Ctrl + Z / Y', 'Deshacer y rehacer'],
   ['Esc', 'Cerrar o cancelar'], ['?', 'Abrir esta hoja de atajos'],
