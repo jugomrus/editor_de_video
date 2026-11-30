@@ -6,7 +6,8 @@ async function runAreaSelectionTests(editor, test) {
   const board = get('board'), scroller = get('scroller');
   const lane = track => board.querySelector('.lane[data-track="' + track + '"]');
   const button = id => board.querySelector('button.clip[data-clip="' + id + '"]');
-  const ids = () => editor.selectedClips().map(clip => clip.id).sort().join(',');
+  const ids = () => [...board.querySelectorAll('button.clip[aria-pressed="true"]')]
+    .map(node => node.dataset.clip).sort().join(',');
   const marked = () => [...board.querySelectorAll('.clip.areaHit')].map(node => node.dataset.clip).sort().join(',');
   const time = () => Number(get('playheadThumb').getAttribute('aria-valuenow'));
   const active = () => board.querySelector('[data-track-label].active').dataset.trackLabel;
@@ -47,6 +48,11 @@ async function runAreaSelectionTests(editor, test) {
     editor.confirm = () => true;
     try { assert(await editor.openProject(file, false, false), 'Debe abrir el proyecto de prueba.'); }
     finally { editor.confirm = originalConfirm; }
+    const deadline = performance.now() + 5000;
+    do {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    } while (get('open').disabled && performance.now() < deadline);
+    assert(!get('open').disabled, 'Abrir debe volver a estar disponible tras la reconexión automática.');
     const zoom = get('zoom');
     zoom.value = 36;
     zoom.dispatchEvent(new editor.Event('input'));
@@ -147,22 +153,30 @@ async function runAreaSelectionTests(editor, test) {
       }
     });
 
-    await test('La selección se amplía al desplazar la línea de tiempo desde el borde', async () => {
+    await test('La selección se amplía al desplazar la línea de tiempo desde dentro y fuera del borde', async () => {
       const zoom = get('zoom');
       zoom.value = 120;
       zoom.dispatchEvent(new editor.Event('input'));
       scroller.scrollLeft = 0;
       const view = scroller.getBoundingClientRect();
       const edge = { ...point(1, 0), clientX: view.left + scroller.clientWidth - 2 };
+      const outside = { ...edge, clientX: view.right + 30 };
       try {
         assert(button('extra').getBoundingClientRect().left > edge.clientX, 'El último clip empieza fuera del rectángulo visible.');
         begin();
         pointer(lane(1), 'move', edge);
+        for (let frame = 0; frame < 60 && !scroller.scrollLeft; frame++) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        const insideScroll = scroller.scrollLeft;
+        assert(insideScroll > 0, 'El desplazamiento empieza dentro de la franja del borde.');
+        pointer(board, 'move', outside);
         for (let frame = 0; frame < 60 && !marked().includes('extra'); frame++) {
           await new Promise(resolve => requestAnimationFrame(resolve));
         }
-        assert(scroller.scrollLeft > 0 && marked().includes('extra'), 'El borde desplaza el tablero hasta alcanzar el clip.');
-        pointer(lane(1), 'up', edge);
+        assert(scroller.scrollLeft > insideScroll && marked().includes('extra'),
+          'El tablero sigue desplazándose fuera del borde hasta alcanzar el clip.');
+        pointer(board, 'up', outside);
         assert(ids() === 'audio,extra,otro,video', 'La selección incluye clips alcanzados durante el desplazamiento.');
       } finally {
         editor.cancelClipDrag();

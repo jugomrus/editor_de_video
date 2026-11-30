@@ -63,12 +63,10 @@ const areaSelectionConsumedClick = (() => {
     if (busy) { cancel(); return; }
     const view = visibleLanes(), edge = 28, speed = 10;
     const { x, y } = drag;
-    if (x >= view.left && x <= view.right && y >= view.top && y <= view.bottom) {
-      if (x < view.left + edge) scroller.scrollLeft -= speed;
-      else if (x > view.right - edge) scroller.scrollLeft += speed;
-      if (y < view.top + edge) scroller.scrollTop -= speed;
-      else if (y > view.bottom - edge) scroller.scrollTop += speed;
-    }
+    if (x < view.left + edge) scroller.scrollLeft -= speed;
+    else if (x > view.right - edge) scroller.scrollLeft += speed;
+    if (y < view.top + edge) scroller.scrollTop -= speed;
+    else if (y > view.bottom - edge) scroller.scrollTop += speed;
     drag.frame = requestAnimationFrame(scrollNearEdge);
   }
 
