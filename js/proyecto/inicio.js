@@ -4,19 +4,6 @@ const recentProjectKey = location.pathname;
 const recentProjectsStore = (mode, operation) => localProjectStore('editor-video-local-recientes', 'proyectos', mode, operation);
 let recentQueue = Promise.resolve();
 
-function makeEditorDialog(title) {
-  const dialog = element('dialog', 'editorDialog');
-  const form = element('form');
-  const heading = element('h2', '', title);
-  heading.id = 'dialog-' + id();
-  dialog.setAttribute('aria-labelledby', heading.id);
-  form.append(heading);
-  dialog.append(form);
-  document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
-  return dialog;
-}
-
 function safeLocalFilename(filename) {
   return filename.replace(/[<>:"/\\|?*]/g, '-');
 }

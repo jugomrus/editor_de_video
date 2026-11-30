@@ -1,5 +1,18 @@
 'use strict';
 
+function makeEditorDialog(title, { persistent = false, titleId = 'dialog-' + id() } = {}) {
+  const dialog = element('dialog', 'editorDialog');
+  const form = element('form');
+  const heading = element('h2', '', title);
+  heading.id = titleId;
+  dialog.setAttribute('aria-labelledby', heading.id);
+  form.append(heading);
+  dialog.append(form);
+  document.body.append(dialog);
+  if (!persistent) dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  return dialog;
+}
+
 for (const button of document.querySelectorAll('.menuButton')) {
   const menu = $(button.getAttribute('popovertarget'));
   const place = () => {
