@@ -90,12 +90,14 @@ function updateCompositionGeometry() {
   for (const clip of visible) {
     const layer = compositionLayers.get(clip.id);
     if (!layer) continue;
-    const draft = compositionGesture?.clip === clip ? compositionGesture.draft : undefined;
+    const gesture = compositionGesture?.clip === clip ? compositionGesture : null;
+    const draft = gesture?.cropEdge && (playing || busy) ? undefined : gesture?.draft;
     const asset = assetOf(clip.asset);
     const source = hasVideoDimensions(asset) ? asset : layer.media;
     const { width, height } = compositionSize;
-    const shapeDraft = compositionGesture?.clip === clip ? compositionGesture.shapeDraft : undefined;
-    const visualClip = shapeDraft ? { ...clip, shape: shapeDraft } : clip;
+    const { shapeDraft } = gesture ?? {};
+    const cropDraft = playing || busy ? undefined : gesture?.cropDraft;
+    const visualClip = cropDraft ? { ...clip, crop: cropDraft.crop } : shapeDraft ? { ...clip, shape: shapeDraft } : clip;
     let { visual, surface, rect, crop, box } = visualLayerAt(visualClip, source, width, height, compositionFit, state.time, draft);
     if (!playing && state.selection.has(clip.id) && clip.animIn && state.time - clip.start < 1 / outputFrameRate &&
         (visual.opacity <= 0.01 || visual.reveal <= 0.01 || visual.grow <= 0.01)) {
@@ -109,9 +111,11 @@ function updateCompositionGeometry() {
     if (isGeneratedClip(clip)) updateGeneratedCompositionLayer(layer, surface);
     layer.rect = rect;
     layer.box = box;
+    layer.source = source;
     syncClipLayoutFrame(layer, box, width, height);
     const { cx, cy, drawWidth, drawHeight, rotation, flipX, flipY } = layer.rect;
-    if (crop) placeCroppedPreview(layer.media, rect, crop, visual.reveal);
+    if (cropDraft?.shrinking) placeCroppedPreview(layer.media, gesture.rect, gesture.bounds, visual.reveal);
+    else if (crop) placeCroppedPreview(layer.media, rect, crop, visual.reveal);
     else {
       layer.media.style.transformOrigin = '';
       layer.media.style.clipPath = visual.reveal < 1 ? 'inset(0 ' + (1 - visual.reveal) * 100 + '% 0 0)' : '';
@@ -128,11 +132,12 @@ function updateCompositionGeometry() {
   compositionOutline.hidden = playing || !selected || w <= 0 || h <= 0;
   rotationHandle.hidden = compositionOutline.hidden;
   updateFrameResizeHandles(rect, !compositionOutline.hidden && !busy && selected.clip.shape?.type === 'fullFrame');
+  const cropping = updateCropEdgeHandles(selected, !compositionOutline.hidden);
   if (!compositionOutline.hidden) {
     placeCompositionNode(compositionOutline, { x, y, width: w, height: h });
     const pointer = compositionGesture?.rotationPoint;
     const below = rect.cy < height * 0.2;
-    const handleX = (pointer?.x ?? x + w / 2) * 100 / width;
+    const handleX = (pointer?.x ?? x + w * (cropping ? 0.7 : 0.5)) * 100 / width;
     const handleY = (pointer?.y ?? (below ? y + h : y)) * 100 / height;
     const offset = pointer ? 0 : below ? 17 : -17;
     rotationHandle.style.left = 'clamp(15px, ' + handleX + '%, calc(100% - 15px))';
@@ -277,9 +282,14 @@ function moveCompositionTransform(gesture, point) {
 
 function endCompositionGesture(cancel = false) {
   if (!compositionGesture) return;
-  const { pointerId, clip, draft, shapeDraft } = compositionGesture;
+  const { pointerId, clip, draft, shapeDraft, cropEdge, cropDraft, capture = compositionFrame } = compositionGesture;
   compositionGesture = null;
-  if (compositionFrame.hasPointerCapture(pointerId)) compositionFrame.releasePointerCapture(pointerId);
+  if (capture.hasPointerCapture(pointerId)) capture.releasePointerCapture(pointerId);
+  if (cropEdge) {
+    if (!cancel && canCropDirectly(compositionLayers.get(clip.id)) && commitCropEdge(clip, cropDraft)) return;
+    updateCompositionGeometry();
+    return;
+  }
   if (!cancel && shapeDraft) {
     recordEdit();
     clip.shape = shapeDraft;
@@ -299,6 +309,18 @@ compositionFrame.addEventListener('pointerdown', event => {
   if (event.button !== 0 || state.source || compositionGesture) return;
   const point = compositionPoint(event);
   if (busy) return;
+  const cropEdge = event.target.dataset.cropEdge;
+  if (cropEdge) {
+    const gesture = cropEdgeGesture(compositionLayers.get(selectedCompositionClip()?.id), cropEdge, point);
+    if (!gesture) return;
+    event.preventDefault();
+    cancelClipDrag();
+    const capture = event.target;
+    compositionGesture = { ...gesture, capture, pointerId: event.pointerId };
+    capture.focus({ preventScroll: true });
+    try { capture.setPointerCapture(event.pointerId); } catch { /* Los eventos simulados no tienen captura. */ }
+    return;
+  }
   const corner = compositionCorners[event.target.dataset.corner];
   const frameAxis = event.target.dataset.frameAxis;
   const rotating = event.target === rotationHandle;
@@ -328,7 +350,12 @@ function updateCompositionGesture(event) {
   if (!gesture || gesture.pointerId !== event.pointerId) return;
   const point = compositionPoint(event);
   const previous = gesture.draft ?? gesture.original;
-  if (gesture.frameAxis) {
+  if (gesture.cropEdge) {
+    const next = cropEdgeDraft(gesture, point);
+    if (!next) return;
+    gesture.cropDraft = next.changed ? next : undefined;
+    gesture.draft = next.changed ? next.transform : undefined;
+  } else if (gesture.frameAxis) {
     const axis = gesture.frameAxis, { rect } = gesture;
     const dx = (point.x - gesture.point.x) * rect.flipX;
     const dy = (point.y - gesture.point.y) * rect.flipY;

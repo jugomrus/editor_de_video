@@ -21,3 +21,6 @@
   .clip[aria-pressed=true],button[aria-pressed=true]{border:2px solid Highlight}
   :focus-visible{outline:3px solid Highlight}
 }
+.highContrast button.cropEdgeHandle,.highContrast button.cropEdgeHandle:hover:not(:disabled){background:transparent}
+.highContrast .cropEdgeHandle::after{background:#7fffff;border-color:#000}
+.highContrast .cropGhost{--crop-shade:#000d}

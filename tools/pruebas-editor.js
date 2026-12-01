@@ -127,4 +127,5 @@ window.addEventListener('load', async () => {
   });
   await runAdvancedEditorTests(editor, test);
   await runAreaSelectionTests(editor, test);
+  await runDirectCropTests(editor, test);
 });

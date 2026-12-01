@@ -76,6 +76,14 @@ function clipCropBounds(crop, source) {
   return { x, y, w, h, width, height };
 }
 
+function cropFromBounds({ x, y, w, h, width, height }) {
+  const percent = (value, total) => Math.round(value * 1000 / total) / 10;
+  const keptWidth = percent(w, width), keptHeight = percent(h, height);
+  if (keptWidth === 100 && keptHeight === 100) return undefined;
+  return { format: 'manual', x: percent(x + w / 2, width), y: percent(y + h / 2, height),
+    width: keptWidth, height: keptHeight };
+}
+
 function placeCroppedPreview(media, rect, crop, reveal) {
   const { cx, cy, drawWidth, drawHeight } = rect;
   const { x, y, w, h, width, height } = crop;

@@ -232,3 +232,11 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 @supports (backdrop-filter:blur(1px)){.previewBlurZone{background:transparent}}
 .blurZoneSample{touch-action:none;cursor:crosshair}
 .compositionLayoutFrame{position:absolute;inset:0;pointer-events:none}
+.cropEdgeHandle{position:absolute;z-index:2147483647;width:26px;height:24px;padding:0;border:0;background:transparent;touch-action:none;transform:translate(-50%,-50%) rotate(var(--crop-angle,0deg))}
+.cropEdgeHandle.vertical{width:24px;height:26px}
+.cropEdgeHandle:hover:not(:disabled){background:transparent}
+.cropEdgeHandle::after{content:"";position:absolute;inset:50% auto auto 50%;width:26px;height:9px;transform:translate(-50%,-50%);border:1px solid #142519;border-radius:4px;background:var(--accent)}
+.cropEdgeHandle.vertical::after{width:9px;height:26px}
+.cropEdgeHandle:hover::after,.cropEdgeHandle:focus-visible::after{background:#e2ffdd}
+.cropGhost{position:absolute;pointer-events:none;overflow:hidden;z-index:2147483644;--crop-shade:#0009}
+.cropGhostWindow{position:absolute;box-shadow:0 0 0 200vmax var(--crop-shade)}
