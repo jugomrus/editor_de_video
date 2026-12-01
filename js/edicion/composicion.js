@@ -175,7 +175,7 @@ function compositionClipsAt(time) {
 
 function syncComposition(force) {
   const clips = state.source ? [] : compositionClipsAt(state.time);
-  const primary = clips.find(clip => compositionLayers.get(clip.id)?.player === picture) ??
+  const primary = clips.find(clip => compositionLayers.get(clip.id)?.player === picture && assetOf(clip.asset).kind === 'video') ??
     clips.findLast(clip => assetOf(clip.asset).kind === 'video' && !compositionLayers.has(clip.id));
   const desired = new Map(clips.map(clip => [clip.id, clip === primary]));
   for (const [key, layer] of compositionLayers) {
