@@ -19,6 +19,7 @@ h2{font-size:16px}
 .sub,.hint{font-size:13px}
 .actions,.transport,.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
+main:not(:has(.previewFullscreenFallback)){isolation:isolate}
 .project{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
 .project label{font-size:13px;color:var(--muted)}
 #projectName{width:min(310px,100%);padding:7px 10px;background:var(--panel);border:1px solid var(--line);border-radius:7px;font-weight:600}
