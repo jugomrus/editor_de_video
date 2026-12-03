@@ -246,6 +246,7 @@ function updateExportSummary() {
   $('editExportFrame').hidden = audioOnly;
   $('sampleExport').hidden = audioOnly;
   if (audioOnly) {
+    if (offlineExportAudioContext()) $('exportVisibilityHint').textContent = 'Si cambias de pestaña, la exportación se pausa y continúa al volver.';
     $('exportDimensions').textContent = 'Solo audio · Estéreo · 44,1 kHz · ' + mp3Bitrate + ' kbps';
     $('startExport').disabled = false;
     return;
@@ -263,7 +264,7 @@ function updateExportSummary() {
         try { withAudio = Boolean(buildExportPlan(true).audio.length); } catch { /* Se informa al exportar. */ }
         const config = await canUseWebCodecs(dimensions.width, dimensions.height, settings.frameRate, extension, withAudio);
         if (!exportDialog.open || exportController || $('exportFormat').value !== extension) return;
-        $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma. Si cambias de pestaña, la exportación se pausa cuando puede reanudarse.' :
+        $('exportVisibilityHint').textContent = config ? 'Si cambias de pestaña, la exportación se pausa y continúa al volver.' :
           format?.type ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : 'No hay un codificador disponible para este formato y tamaño.';
         $('startExport').disabled = !config && !format?.type;
       };
@@ -381,10 +382,11 @@ async function startExport() {
       frameConfig = await canUseWebCodecs(width, height, settings.frameRate, format.extension, Boolean(plan.audio.length));
       if (!frameConfig && !format.type) throw new Error('No hay un codificador disponible para el formato seleccionado.');
     }
-    const onProgress = time => {
+    const onProgress = (time, realtimeAudio = false) => {
       if (!audioOnly) showExportDimensions(exportCanvas);
       exportProgress.value = time / plan.length;
-      const message = (audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %';
+      const message = (realtimeAudio ? 'Generando MP3 en tiempo real · Mantén la pestaña visible' :
+        audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %';
       if (exportStatus.textContent !== message) exportStatus.textContent = message;
     };
     for (const segment of nativeMp4 ? [] : plan.audio.flat()) {
@@ -405,9 +407,7 @@ async function startExport() {
     let blob, extension, recordedType = '';
     await visibility.wait();
     if (audioOnly) {
-      visibility.setRealtime(true);
-      blob = await renderMp3(plan, controller, onProgress);
-      visibility.setRealtime(false);
+      blob = await renderMp3(plan, controller, onProgress, visibility);
       extension = 'mp3';
     } else if (frameConfig) {
       extension = format.extension;
