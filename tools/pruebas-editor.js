@@ -125,6 +125,24 @@ window.addEventListener('load', async () => {
       assert(invalid, 'Debe rechazar «' + value + '».');
     }
   });
+  await test('Precarga de los clips vecinos de un corte', () => {
+    const assets = new Map(['a', 'b', 'c'].map(id => [id, { id, kind: 'video', url: 'blob:' + id, duration: 30 }]));
+    const clips = [
+      { id: 'A', asset: 'a', track: 0, start: 0, offset: 0, length: 2 },
+      { id: 'B', asset: 'b', track: 0, start: 2, offset: 5, length: 2 },
+      { id: 'C', asset: 'c', track: 0, start: 10, offset: 0, length: 2 },
+      { id: 'T', asset: '@texto', track: 0, start: 4, offset: 0, length: 1, text: { ...textStyle } },
+    ];
+    const options = { clips, asset: id => assets.get(id), kind: () => 'video' };
+    const plan = time => {
+      const current = clips.filter(clip => clip.start <= time && time < clip.start + clip.length);
+      return editor.cutPreloadClips(current, time, options).map(item => item.clip.id + '@' + item.time.toFixed(4)).sort().join(' ');
+    };
+    assert(plan(1.9) === 'B@2.0000', 'Antes del corte se prepara el primer fotograma del clip siguiente.');
+    assert(plan(2) === 'A@1.9667', 'Después del corte se prepara el último fotograma del clip anterior.');
+    assert(plan(3.5) === 'A@1.9667', 'Los textos y otros clips generados no se precargan.');
+    assert(plan(7) === '', 'Lejos de un corte no se precarga nada.');
+  });
   await runAdvancedEditorTests(editor, test);
   await runAreaSelectionTests(editor, test);
   await runDirectCropTests(editor, test);

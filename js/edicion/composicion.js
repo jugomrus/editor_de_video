@@ -177,9 +177,14 @@ function syncComposition(force) {
   const clips = state.source ? [] : compositionClipsAt(state.time);
   const primary = clips.find(clip => compositionLayers.get(clip.id)?.player === picture && assetOf(clip.asset).kind === 'video') ??
     clips.findLast(clip => assetOf(clip.asset).kind === 'video' && !compositionLayers.has(clip.id));
+  const preloads = playing || state.source ? [] : cutPreloadClips(clips, state.time);
+  const preloadTimes = new Map(preloads.map(item => [item.clip.id, item.time]));
   const desired = new Map(clips.map(clip => [clip.id, clip === primary]));
+  // Un clip precargado conserva su reproductor, salvo que el principal lo necesite otro clip.
+  for (const { clip } of preloads) desired.set(clip.id, null);
   for (const [key, layer] of compositionLayers) {
-    if (desired.has(key) && desired.get(key) === (layer.player === picture)) continue;
+    const wanted = desired.get(key);
+    if (desired.has(key) && (wanted === null ? layer.player !== picture || !primary : wanted === (layer.player === picture))) continue;
     if (layer.player && layer.player !== picture) resetPlayer(layer.player);
     if (layer.media === video && layer.frame) compositionFrame.append(video);
     else if (layer.media !== video) layer.media.remove();
@@ -199,15 +204,17 @@ function syncComposition(force) {
 
   if (original?.kind === 'video' || original?.kind === 'audio') {
     connectPlayer(picture, original, original.id, sourceTime, force);
-  } else if (!primary) resetPlayer(picture);
+  } else if (!primary && !preloads.some(({ clip }) => compositionLayers.get(clip.id)?.player === picture)) resetPlayer(picture);
   video.hidden = !primary && !(original?.url && original.kind === 'video');
   video.muted = !state.source;
   if (original) {
-    for (const key of ['left', 'top', 'width', 'height', 'zIndex', 'transform', 'transformOrigin', 'opacity', 'filter', 'clipPath']) video.style[key] = '';
+    for (const key of ['left', 'top', 'width', 'height', 'zIndex', 'visibility', 'transform', 'transformOrigin', 'opacity', 'filter', 'clipPath']) video.style[key] = '';
   }
 
-  for (const clip of clips) {
+  for (const clip of clips.concat(preloads.map(item => item.clip))) {
     const asset = assetOf(clip.asset);
+    const preload = preloadTimes.has(clip.id);
+    const time = preload ? preloadTimes.get(clip.id) : state.time;
     let layer = compositionLayers.get(clip.id);
     if (!layer) {
       const tag = isGeneratedClip(clip) ? 'canvas' : asset.kind === 'image' ? 'img' : 'video';
@@ -234,9 +241,10 @@ function syncComposition(force) {
     layer.depth = String((state.tracks.length - clip.track) * 2 + Number(Boolean(blend?.incoming)));
     if (layer.player) {
       const proxy = playing ? proxyFor(asset) : null;
-      connectPlayer(layer.player, proxy ?? asset, clip.id, visualSourceTime(clip, state.time), force, clipPlaybackRate(clip, state.time), Boolean(clip.reverse));
+      connectPlayer(layer.player, proxy ?? asset, clip.id, visualSourceTime(clip, time), force, clipPlaybackRate(clip, time), preload || Boolean(clip.reverse));
     }
     else if (!isGeneratedClip(clip) && layer.url !== asset.url) { layer.url = asset.url; layer.media.src = asset.url; }
+    layer.media.style.visibility = preload ? 'hidden' : '';
   }
   updateCompositionGeometry();
   syncTransitionLayers(clips, state.time);
