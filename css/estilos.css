@@ -9,7 +9,7 @@ button:disabled{opacity:.48;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:#132719;font-weight:700}
 button.primary:hover:not(:disabled){background:#c1f7b9}
 button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-header{position:relative;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px clamp(14px,3vw,42px);border-bottom:1px solid var(--line);background:#141a16}
+header{position:relative;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px clamp(14px,3vw,42px);border-bottom:1px solid var(--line);background:#141a16}
 .brand{display:flex;align-items:center;gap:12px}
 .brandmark{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#263d2f;color:var(--accent);font-size:20px}
 h1,h2,p{margin:0}
