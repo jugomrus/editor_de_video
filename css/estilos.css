@@ -139,8 +139,8 @@ main{max-width:1700px;margin:auto;padding:20px clamp(12px,3vw,42px) 28px}
 .exportOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
 .previewSettings summary{cursor:pointer;border:1px solid #3b4b40;border-radius:8px;padding:.48rem .8rem;background:#242d27}
 .previewSettings summary small{margin-left:8px}
-.formatOptions{position:absolute;right:clamp(12px,3vw,42px);top:100%;width:min(480px,calc(100% - 24px));padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px #0008}
-.formatOptions .exportOptions{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
+.formatOptions{position:absolute;right:clamp(12px,3vw,42px);top:100%;width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 100px);overflow:auto;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px #0008}
+.formatOptions .exportOptions{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
 #exportCustomSize{margin-top:10px}
 .exportFormat{display:grid;gap:4px;color:var(--muted);font-size:13px}
 .exportFormat select,.exportFormat input{width:100%;min-width:0;color:var(--text)}
