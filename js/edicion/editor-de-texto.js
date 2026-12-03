@@ -1,7 +1,94 @@
 'use strict';
 
-const textDialog = $('textDialog');
-const textForm = $('textForm');
+const textDialog = makeEditorDialog('Añadir texto', { persistent: true, titleId: 'textDialogTitle' });
+textDialog.id = 'textDialog';
+textDialog.classList.add('wideDialog');
+const textForm = textDialog.querySelector('form');
+textForm.id = 'textForm';
+textForm.insertAdjacentHTML('beforeend', `
+    <div class="textEditorLayout" id="textEditorScroll">
+      <div class="textEditorPreview">
+        <label class="exportFormat">Texto <textarea name="value" rows="4" maxlength="1500" required></textarea></label>
+        <details class="fieldInsert"><summary>Insertar campo</summary><div class="dialogStack"><label class="exportFormat">Nombre de la columna <input id="textTemplateField" maxlength="40" list="templateColumns"></label><label class="exportFormat">Insertar en <select id="textTemplateTarget"><option value="value">Texto</option><option value="animFrom">Contador · Desde</option><option value="animTo">Contador · Hasta</option></select></label><button type="button" id="insertTextField">Insertar</button><small class="hint">Cada fila sustituye el campo por su valor al generar vídeos desde datos.</small></div></details><datalist id="templateColumns"></datalist>
+        <div class="dialogGrid">
+          <label class="exportFormat">Animación del texto <select name="textAnimation"><option value="">Ninguna</option><option value="typewriter">Máquina de escribir</option><option value="words">Palabra a palabra</option><option value="lines">Línea a línea</option><option value="counter">Contador ({n})</option></select></label>
+          <label class="exportFormat">Duración (s) <input name="animDuration" type="number" min="0.1" max="10" step="any"></label>
+          <label class="exportFormat" id="textDelayLabel">Retraso entre palabras (s) <input name="animStagger" type="number" min="0" max="10" step="any"></label>
+          <label class="exportFormat">Curva <select name="animEase"></select></label>
+        </div>
+        <div id="counterTextFields" class="exportOptions" hidden>
+          <label>Desde <input name="animFrom" title="Número o {{campo}}"></label><label>Hasta <input name="animTo" title="Número o {{campo}}"></label>
+          <label>Decimales <input name="animDecimals" type="number" min="0" max="6"></label>
+        </div>
+        <div class="textSample"><canvas id="textSample" aria-label="Muestra de texto"></canvas></div><button type="button" id="playTextSample">▶ Previsualizar texto animado</button>
+        <p class="hint">El tamaño se expresa en píxeles para una salida cuyo lado corto mide 1080 px y se adapta al resto de resoluciones.</p>
+      </div>
+      <div class="textEditorOptions">
+        <div class="textFontRow">
+          <label class="exportFormat">Familia tipográfica
+            <input name="family" maxlength="150" autocomplete="off" required>
+          </label>
+          <details id="textFontPicker">
+            <summary id="textFontPickerLabel">Ver fuentes</summary>
+            <label class="exportFormat">Buscar una fuente
+              <input id="textFontFilter" type="search" autocomplete="off">
+            </label>
+            <div id="textFontList"></div>
+          </details>
+          <div class="actions">
+            <button type="button" id="browseTextFonts" hidden>Listar fuentes instaladas</button>
+            <button type="button" id="importTextFont">Importar fuente</button><button type="button" id="applyBrandStyle" hidden>Aplicar kit de marca</button>
+          </div>
+          <input id="textFontInput" type="file" accept=".ttf,.otf,.woff,.woff2" hidden>
+          <p class="hint">Las fuentes incluidas funcionan sin conexión. También puedes usar una fuente instalada o importar un archivo.</p>
+        </div>
+        <div class="textOptionsGrid">
+          <label class="exportFormat">Tamaño (px) <input name="size" type="number" min="8" max="300" aria-describedby="appliedTextSize" required><output id="appliedTextSize" class="hint" hidden></output></label>
+          <label class="exportFormat">Grosor
+            <select name="weight">
+              <option value="100">100 · Fina</option><option value="200">200 · Extrafina</option>
+              <option value="300">300 · Ligera</option><option value="400">400 · Normal</option>
+              <option value="500">500 · Media</option><option value="600">600 · Seminegrita</option>
+              <option value="700">700 · Negrita</option><option value="800">800 · Extranegrita</option>
+              <option value="900">900 · Negra</option>
+            </select>
+          </label>
+          <label class="exportFormat">Alineación
+            <select name="align"><option value="left">Izquierda</option><option value="center">Centro</option><option value="right">Derecha</option></select>
+          </label>
+          <label class="exportFormat">Mayúsculas
+            <select name="casing"><option value="original">Original</option><option value="upper">Mayúsculas</option><option value="lower">Minúsculas</option></select>
+          </label>
+          <label class="exportFormat">Espaciado (px) <input name="letterSpacing" type="number" min="-20" max="80" step="any" required></label>
+          <label class="exportFormat">Interlineado <input name="lineHeight" type="number" min="0.6" max="3" step="any" required></label>
+          <label class="exportFormat">Ancho máximo (%) <input name="maxWidth" type="number" min="10" max="100" required></label>
+          <label class="exportFormat">Opacidad (%) <input name="opacity" type="number" min="0" max="100" required></label>
+        </div>
+        <div class="actions textChecks" role="group" aria-label="Estilo de la letra">
+          <label><input name="italic" type="checkbox"> Cursiva</label>
+          <label><input name="underline" type="checkbox"> Subrayado</label>
+          <label><input name="strike" type="checkbox"> Tachado</label>
+        </div>
+        <div class="textOptionsGrid">
+          <label class="exportFormat">Color del texto <input name="color" type="color"></label>
+          <label class="exportFormat">Grosor del contorno <input name="stroke" type="number" min="0" max="24" step="any" required></label>
+          <label class="exportFormat">Color del contorno <input name="strokeColor" type="color"></label>
+          <label class="exportFormat">Margen del fondo <input name="padding" type="number" min="0" max="100" required></label>
+          <label class="exportFormat">Color del fondo <input name="backgroundColor" type="color"></label>
+          <label class="exportFormat">Color de la sombra <input name="shadowColor" type="color"></label>
+        </div>
+        <div class="actions textChecks" role="group" aria-label="Efectos de texto">
+          <label><input name="background" type="checkbox"> Mostrar fondo</label>
+          <label><input name="shadow" type="checkbox"> Mostrar sombra</label><label><input name="fitVertical" type="checkbox"> Ajustar texto en vertical</label>
+        </div>
+      </div>
+    </div>
+    <p id="textError" class="hint" role="status"></p>
+    <div class="actions">
+      <button id="cancelText" type="button">Cancelar</button><button id="removeTextAnimation" type="button" hidden>Eliminar efecto</button>
+      <button type="submit" id="applyText" class="primary">Añadir texto</button>
+    </div>
+  `);
 const textFields = textForm.elements;
 const fontField = textFields.namedItem('family');
 const textSizeFormat = new Intl.NumberFormat('es-ES');
@@ -86,8 +173,9 @@ function openTextEditor(clip = null, preset = false) {
   editingTextClip = clip;
   lowerThird = preset;
   $('removeTextAnimation').hidden = true;
-  const style = clip?.text ?? (preset ? { ...defaultText, value: 'Tu rótulo', size: 58, padding: 35,
+  const style = clip?.text ?? brandTextStyle(preset ? { ...defaultText, value: 'Tu rótulo', size: 58, padding: 35,
     background: true, backgroundColor: '#162d24' } : defaultText);
+  $('applyBrandStyle').hidden = !brandKit;
   for (const key of Object.keys(defaultText)) {
     const field = textFields.namedItem(key);
     const value = style[key];
@@ -145,6 +233,13 @@ textForm.addEventListener('submit', async event => {
   textDialog.close();
   notice(editingTextClip ? 'Texto actualizado.' : 'Texto añadido. Puedes moverlo directamente sobre la vista previa.');
 });
+
+$('applyBrandStyle').onclick = () => {
+  const style = brandTextStyle(formTextStyle());
+  for (const key of ['family', 'color', 'backgroundColor', 'strokeColor']) textFields.namedItem(key).value = style[key];
+  textFields.namedItem('background').checked = style.background;
+  drawTextSample();
+};
 
 textForm.addEventListener('input', event => {
   updateTextAnimationForm();

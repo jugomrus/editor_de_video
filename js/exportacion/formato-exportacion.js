@@ -33,7 +33,7 @@ function readExportSettings() {
     throw new Error('Introduce un ancho y un alto pares entre 2 y 3840 píxeles.');
   }
   if (width * height > 3840 * 2160) throw new Error('La resolución personalizada supera los 8,29 megapíxeles.');
-  if ((orientation === 'landscape' && width <= height) || (orientation === 'portrait' && height <= width)) {
+  if ((orientation === 'square' && width !== height) || (orientation === 'landscape' && width <= height) || (orientation === 'portrait' && height <= width)) {
     throw new Error('Ajusta el ancho y el alto a la orientación elegida.');
   }
   return { orientation, resolution, fit, width, height, frameRate };
@@ -51,7 +51,7 @@ function exportDimensions(first, settings = {}) {
   const shortSide = exportSizePresets.has(preset) ? preset : 1080;
   const longSide = exportSizePresets.get(shortSide);
   const maxWidth = landscape ? longSide : shortSide;
-  const maxHeight = landscape ? shortSide : longSide;
+  const maxHeight = landscape || orientation === 'square' ? shortSide : longSide;
 
   if (orientation !== 'original') {
     const factor = resolution === 'auto' ? Math.min(1, Math.min(sourceWidth, sourceHeight) / shortSide) : 1;
@@ -68,7 +68,7 @@ function sizeExportCanvas(canvas, first, settings) {
   if (canvas.height !== height) canvas.height = height;
 }
 
-function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, frameRate = outputFrameRate) {
+function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, frameRate = outputFrameRate, { isolated = false } = {}) {
   context.fillStyle = '#000';
   context.fillRect(0, 0, canvas.width, canvas.height);
   const visible = layers.filter(Boolean).sort((a, b) => b.clip.track - a.clip.track || a.clip.start - b.clip.start);
@@ -77,11 +77,16 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, fra
     const generated = isGeneratedClip(clip);
     if (!generated && !(media?.naturalWidth > 0 || (media?.readyState >= 2 && hasVideoDimensions(media)))) continue;
     const source = hasVideoDimensions(asset) ? asset : media;
-    const { visual, surface, rect } = visualLayerAt(clip, source, canvas.width, canvas.height, fit, time);
+    const { visual, surface, rect, crop, box } = visualLayerAt(clip, source, canvas.width, canvas.height, fit, time);
     if (generated && !surface) continue;
     context.save();
+    if (box) {
+      context.beginPath();
+      context.rect(box.x, box.y, box.width, box.height);
+      context.clip();
+    }
     context.globalAlpha = visual.opacity;
-    if ('filter' in context) context.filter = visualBlur(visual, canvas.width, canvas.height) || 'none';
+    if ('filter' in context) context.filter = clipImageFilter(visual, canvas.width, canvas.height) || 'none';
     context.translate(rect.cx, rect.cy);
     context.scale(rect.flipX, rect.flipY);
     context.rotate(rect.radians);
@@ -91,9 +96,11 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, fra
       context.clip();
     }
     if (surface) drawGeneratedClip(context, surface, rect);
+    else if (crop) context.drawImage(media, crop.x, crop.y, crop.w, crop.h,
+      -rect.drawWidth / 2, -rect.drawHeight / 2, rect.drawWidth, rect.drawHeight);
     else context.drawImage(media, -rect.drawWidth / 2, -rect.drawHeight / 2, rect.drawWidth, rect.drawHeight);
     context.restore();
-    const effect = transitionFrame(clip.track, time);
+    const effect = isolated ? null : transitionFrame(clip.track, time);
     if (effect) {
       context.save();
       context.fillStyle = effect.color;
@@ -102,7 +109,10 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, fra
       context.restore();
     }
   }
-  const fade = finalFadeAt(time, frameRate);
+  for (const { clip } of visible) {
+    if (clip.blurZone) drawBlurZone(context, canvas, blurZoneRect(clip, time));
+  }
+  const fade = isolated ? 0 : finalFadeAt(time, frameRate);
   if (fade) {
     context.save();
     context.fillStyle = '#000';
@@ -112,10 +122,31 @@ function drawExportFrame(context, canvas, layers, fit = 'contain', time = 0, fra
   }
 }
 
+const privacyCanvas = element('canvas');
+
+// Conserva el encuadre del proyecto si un destino cambia la relación de aspecto de un fotograma con zonas protegidas.
+function drawExportFrameWithLayout(context, canvas, layers, settings, time) {
+  const layout = settings.privacyLayout;
+  if (!layout) {
+    drawExportFrame(context, canvas, layers, settings.fit, time, settings.frameRate);
+    return;
+  }
+  const scale = Math.min(canvas.width / layout.width, canvas.height / layout.height);
+  const width = Math.max(1, Math.min(canvas.width, Math.round(layout.width * scale)));
+  const height = Math.max(1, Math.min(canvas.height, Math.round(layout.height * scale)));
+  if (privacyCanvas.width !== width) privacyCanvas.width = width;
+  if (privacyCanvas.height !== height) privacyCanvas.height = height;
+  drawExportFrame(privacyCanvas.getContext('2d', { alpha: false }), privacyCanvas, layers, layout.fit, time, settings.frameRate);
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(privacyCanvas, Math.floor((canvas.width - width) / 2), Math.floor((canvas.height - height) / 2));
+}
+
 function orientCustomExportSize() {
   const orientation = $('exportOrientation').value;
   const width = $('exportWidth'), height = $('exportHeight');
   const w = Number(width.value), h = Number(height.value);
+  if (orientation === 'square' && Number.isFinite(w) && w >= 2) height.value = width.value;
   if ((orientation === 'landscape' && w < h) || (orientation === 'portrait' && h < w)) {
     [width.value, height.value] = [height.value, width.value];
   }
@@ -123,6 +154,9 @@ function orientCustomExportSize() {
 
 function setExportOptionsDisabled(disabled) {
   $('exportFormat').disabled = disabled;
+  $('exportDestination').disabled = disabled;
+  $('exportThumbnail').disabled = disabled;
+  $('exportSrt').disabled = disabled;
   $('editExportFrame').disabled = disabled;
   $('startExport').disabled = disabled;
   $('sampleExport').disabled = disabled;

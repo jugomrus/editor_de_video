@@ -6,11 +6,14 @@ function updateSelection() {
   for (const button of $('board').querySelectorAll('.clip')) button.setAttribute('aria-pressed', state.selection.has(button.dataset.clip));
   $('selectAll').disabled = !state.clips.length;
   for (const action of ['remove', 'rippleDelete', 'clear', 'cut', 'copy']) $(action).disabled = !count;
+  $('addMarker').disabled = busy || !duration();
   $('split').disabled = $('toolsSplit').disabled = !splitTargets().length;
   $('paste').disabled = !clipboard.length;
   const selected = selectedClips();
   $('unlinkAudio').disabled = !selected.some(clip => clip.linkId);
   $('trimByDuration').disabled = busy || !selected.length;
+  $('moveTimeExact').disabled = busy || !selected.length;
+  $('editTimeEffects').disabled = busy || !selectionForTimeEffect();
   $('editClipRate').disabled = busy || !clipRateTarget(selected);
   const move = $('moveTrack');
   move.replaceChildren(new Option('Elegir pista…', ''));
@@ -57,7 +60,7 @@ function renderTimeline() {
   updateTimelineScale();
   const scale = state.zoom;
   const labelWidth = parseFloat(getComputedStyle(scroller).getPropertyValue('--label')) || 148;
-  const end = Math.max(15, duration() + (timelineFit ? 0 : 3), state.time, (scroller.clientWidth - labelWidth) / scale);
+  const end = Math.max(15, duration() + (timelineFit ? 0 : 3), state.time, state.markers.reduce((max, marker) => Math.max(max, marker.time), 0), (scroller.clientWidth - labelWidth) / scale);
   const step = scale < 12 ? 10 : scale < 26 ? 5 : scale < 52 ? 2 : 1;
   const interval = step * Math.max(1, Math.ceil(end / (step * 1500)));
   const width = Math.ceil(end * scale);
@@ -76,6 +79,7 @@ function renderTimeline() {
   thumb.setAttribute('aria-label', 'Posición en la línea de tiempo');
   thumb.setAttribute('aria-valuemin', '0');
   thumb.setAttribute('aria-valuemax', String(end));
+  drawTimelineMarkers(ruler, scale);
   ruler.append(thumb);
   rulerRow.append(element('div', 'trackLabel', 'Tiempo'), ruler);
   board.append(rulerRow);
@@ -93,7 +97,7 @@ function renderTimeline() {
     lane.style.width = width + 'px';
     lane.style.backgroundSize = (interval * scale) + 'px 100%';
     lane.addEventListener('click', event => {
-      if (event.target !== lane) return;
+      if (event.target !== lane || areaSelectionConsumedClick(event)) return;
       state.selection.clear(); activate();
       seek((event.clientX - lane.getBoundingClientRect().left) / scale);
     });
@@ -121,13 +125,17 @@ function renderTimeline() {
       const status = isGeneratedClip(clip) ? ' generatedClip' : asset.url ? '' : ' unlinked';
       const button = element('button', 'clip' + status + (clip.linkId ? ' paired' : ''));
       button.dataset.clip = clip.id;
+      button.setAttribute('aria-keyshortcuts', 'Shift+Enter F2');
+      button.addEventListener('keydown', event => handleTimelineClipKey(event, clip));
       button.style.left = (clip.start * scale) + 'px';
       button.style.width = Math.max(1, lengthOf(clip) * scale) + 'px';
       button.style.paddingInline = lengthOf(clip) * scale < 20 ? '0' : '';
       const displayName = clipDisplayName(clip);
       button.title = displayName + ' · ' + clockText(clip.start) + '–' + clockText(endOf(clip));
       if (clip.linkId) button.title += ' · Vídeo y audio vinculados';
-      if (clipRate(clip) !== 1) button.title += ' · Velocidad ' + clipRateValue(clipRate(clip) * 100) + ' %';
+      if (clip.reverse) button.title += ' · Vídeo invertido';
+      if (clip.ramp) button.title += ' · Velocidad progresiva';
+      else if (clipRate(clip) !== 1) button.title += ' · Velocidad ' + clipRateValue(clipRate(clip) * 100) + ' %';
       addTemplateBadge(button, clip);
       button.setAttribute('aria-label', button.title + ' · ' + name);
       const summary = element('small', '', trackTypes[kind === 'audio' ? kind : asset.kind] + ' · ' + lengthOf(clip).toFixed(2) + ' s');

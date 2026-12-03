@@ -35,7 +35,7 @@ function readWaveform(asset) {
         peaks[bin] = Math.max(peaks[bin], Math.abs(samples[i]));
       }
     }
-    return { peaks, secondsPerPeak: samplesPerPeak / audio.sampleRate };
+    return { peaks, secondsPerPeak: samplesPerPeak / audio.sampleRate, voice: measureVoiceLevel(audio) };
   }).catch(() => null);
 
   waveforms.set(file, result);
@@ -46,12 +46,11 @@ function readWaveform(asset) {
 function waveformPath(clip, waveform, columns) {
   const { peaks, secondsPerPeak } = waveform;
   const gain = enhancementGain(clip);
-  const first = clip.offset / secondsPerPeak;
-  const step = clipSourceLength(clip) / secondsPerPeak / columns;
+  const binAt = column => clipSourceTime(clip, clip.start + column * clip.length / columns) / secondsPerPeak;
   const upper = [], lower = [];
   for (let i = 0; i < columns; i++) {
-    const start = Math.floor(first + i * step);
-    const end = Math.min(peaks.length, Math.ceil(first + (i + 1) * step));
+    const start = Math.floor(binAt(i));
+    const end = Math.min(peaks.length, Math.ceil(binAt(i + 1)));
     let peak = 0;
     for (let j = start; j < end; j++) peak = Math.max(peak, peaks[j]);
     const y = Math.min(peak * gain, 1) * 22;

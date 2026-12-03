@@ -270,9 +270,7 @@ async function renderBatch(folder) {
         const config = await canUseWebCodecs(width, height, settings.frameRate, extension, Boolean(plan.audio.length));
         renderController.signal.throwIfAborted();
         if (!config) throw new Error('El navegador no admite la exportación por fotogramas para este formato y tamaño.');
-        for (const segment of plan.audio.flat()) {
-          if (segment.analyze) segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, renderController.signal);
-        }
+        await prepareExportAudio(plan, renderController.signal, message => { status.textContent = prefix + ' · ' + message; });
         const blob = await renderExportFrames(plan, format, canvas, renderController, step => {
           status.textContent = prefix + (step.audio ? ' · mezclando audio' : ' · fotograma ' + step.frame + ' de ' + step.total);
         }, settings, config);

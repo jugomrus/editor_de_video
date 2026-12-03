@@ -17,7 +17,7 @@ function clipRateTarget(selected = selectedClips()) {
 function planClipRate(clip, rate) {
   const originals = withLinkedClips([clip]);
   const changes = originals.map(original => fitClipAnimations({
-    ...original, length: clipSourceLength(original) / rate, rate: rate === 1 ? undefined : rate,
+    ...original, length: clipSourceLength(original) / rate, ramp: undefined, rate: rate === 1 ? undefined : rate,
   }));
   const byId = new Map(changes.map(change => [change.id, change]));
   if (!canPlace(changes, new Set(byId.keys()))) return null;
@@ -81,7 +81,7 @@ async function applyClipRate(event) {
     return;
   }
   const rate = Math.max(minimumClipRate, Math.min(maximumClipRate, value));
-  if (Math.abs(clipRate(rateClip) - rate) <= epsilon) { clipRateDialog.close(); return; }
+  if (!rateClip.ramp && Math.abs(clipRate(rateClip) - rate) <= epsilon) { clipRateDialog.close(); return; }
   const clips = planClipRate(rateClip, rate);
   if (!clips) {
     error.textContent = 'Falta espacio para alargar el clip en su pista o en la del audio vinculado.';

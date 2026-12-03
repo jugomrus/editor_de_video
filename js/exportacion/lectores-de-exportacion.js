@@ -39,12 +39,12 @@ function createExportReader(segment, mix, signal) {
   const route = mix ? createClipAudioRoute(mix.context, media, mix.destination) : null;
   reader.prepared = (async () => {
     const analysis = segment.analysis;
-    const offset = segment.offset - (analysis?.origin ?? 0);
+    const offset = (mix || segment.start === undefined ? segment.offset : visualSourceTime(segment.clip, segment.start)) - (analysis?.origin ?? 0);
     if (route) {
       const factor = enhancementGain(segment.clip, analysis);
       route.set(segment.envelope ? 0 : segment.gain * factor, true);
       if (segment.envelope) reader.updateGain = time => {
-        route.set(clipAudioGain(segment.clip, time) * factor, !reader.started);
+        route.set(clipAudioGain(segment.clip, time) * factor * duckingGain(segment.ducking, time), !reader.started);
       };
     }
     if (analysis?.blob) processedUrl = URL.createObjectURL(analysis.blob);
@@ -121,7 +121,7 @@ function exportSequence(segments, mix, signal) {
       if (!segment || time < segment.start) return null;
       const reader = readerAt(index);
       readerAt(index + 1);
-      await reader.seekTo?.(clipSourceTime(segment.clip, time));
+      await reader.seekTo?.(visualSourceTime(segment.clip, time));
       return { media: reader.media, clip: segment.clip, asset: segment.asset };
     },
     at(time, startPlayback) {
@@ -137,6 +137,14 @@ function exportSequence(segments, mix, signal) {
         throw new Error('«' + segment.asset.name + '» no estuvo listo a tiempo para el corte.');
       }
       if (startPlayback) {
+        if (segment.clip.ramp && reader.ready) {
+          const rate = clipPlaybackRate(segment.clip, time);
+          if (reader.media.playbackRate !== rate) reader.media.playbackRate = rate;
+          const position = clipSourceTime(segment.clip, time) - (segment.analysis?.origin ?? 0);
+          if (!reader.media.seeking && Math.abs(reader.media.currentTime - position) > (mix ? 0.2 : 0.1)) {
+            reader.media.currentTime = Math.max(0, position);
+          }
+        }
         reader.updateGain?.(time);
         reader.play();
       }
@@ -147,4 +155,15 @@ function exportSequence(segments, mix, signal) {
       readers.clear();
     },
   };
+}
+
+async function prepareExportAudio(plan, signal, report) {
+  const segments = plan.audio.flat();
+  const ducking = await prepareDucking(segments.map(segment => segment.clip), signal, report);
+  for (const segment of segments) {
+    segment.ducking = ducking.get(segment.clip.id);
+    if (!segment.analyze) continue;
+    report('Preparando audio de «' + segment.asset.name + '»…');
+    segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, signal);
+  }
 }

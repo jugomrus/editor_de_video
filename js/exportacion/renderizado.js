@@ -1,6 +1,7 @@
 'use strict';
 
 const exportDialog = $('exportDialog');
+const reverseExportHint = 'Un vídeo invertido necesita exportación fotograma a fotograma. Prueba WebM o un navegador con WebCodecs compatible.';
 const exportCanvas = $('exportCanvas');
 const exportProgress = $('exportProgress');
 const exportStatus = $('exportStatus');
@@ -26,7 +27,7 @@ function exportFormats() {
 
 function appendExportSegment(segments, segment) {
   const last = segments.at(-1);
-  if (last && !last.envelope && !segment.envelope && !last.analyze && !segment.analyze &&
+  if (last && !last.clip.ramp && !segment.clip.ramp && !last.envelope && !segment.envelope && !last.analyze && !segment.analyze &&
       last.clip.gainDb === segment.clip.gainDb && last.clip.asset === segment.clip.asset && last.gain === segment.gain &&
       clipRate(last.clip) === clipRate(segment.clip) && Math.abs(last.end - segment.start) <= epsilon &&
       Math.abs(last.offset + (last.end - last.start) * clipRate(last.clip) - segment.offset) <= epsilon) {
@@ -60,7 +61,7 @@ function buildExportPlan(audioOnly = false) {
     const groups = audio ? audioTracks : visualTracks;
     if (!groups.has(clip.track)) groups.set(clip.track, []);
     const range = effectClipRange(clip);
-    const envelope = audio && Boolean(keys?.length || clip.fadeIn || clip.fadeOut || hasClipCrossfade(clip));
+    const envelope = audio && Boolean(keys?.length || clip.fadeIn || clip.fadeOut || hasClipCrossfade(clip) || clip.ducking);
     const analyze = audio && Boolean(clip.normalizePeak || clip.noiseReduction?.strength);
     groups.get(clip.track).push({ clip, ...range, asset, gain, envelope, analyze });
   }
@@ -153,17 +154,17 @@ async function renderExport(plan, format, canvas, controller, onProgress, settin
     sizeExportCanvas(canvas, reference, settings);
     const graphics = canvas.getContext('2d', { alpha: false });
     if (!graphics) throw new Error('No se pudo preparar la imagen para la exportación.');
-    drawExportFrame(graphics, canvas, visual.map(sequence => sequence.at(0, false)), settings.fit, 0, settings.frameRate);
+    drawExportFrameWithLayout(graphics, canvas, visual.map(sequence => sequence.at(0, false)), settings, 0);
     stream = canvas.captureStream(settings.frameRate);
     if (mix) for (const track of mix.destination.stream.getAudioTracks()) stream.addTrack(track);
-    const pixels = canvas.width * canvas.height;
+    const rates = renderBitrates(canvas.width, canvas.height, settings);
     const largeMp4 = format.extension === 'mp4' && Math.max(canvas.width, canvas.height) > 1920;
-    const mimeType = (largeMp4 ? mp4Candidates('avc1.640033') : [format.type]).find(type => MediaRecorder.isTypeSupported(type)) ?? format.type;
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: Math.round(Math.max(2500000, pixels * 3.3)) });
+    const mimeType = settings.sizeLimit ? compatibleWhatsAppRecorder(plan.audio.length) : (largeMp4 ? mp4Candidates('avc1.640033') : [format.type]).find(type => MediaRecorder.isTypeSupported(type)) ?? format.type;
+    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: rates.videoBitrate, audioBitsPerSecond: rates.audioBitrate });
     recorded = recordExport(recorder, signal);
     const clock = context ? () => context.currentTime : () => performance.now() / 1000;
     const rendering = animateExport(plan.length, signal, clock, time => {
-      drawExportFrame(graphics, canvas, visual.map(sequence => sequence.at(time, true)), settings.fit, time, settings.frameRate);
+      drawExportFrameWithLayout(graphics, canvas, visual.map(sequence => sequence.at(time, true)), settings, time);
       for (const sequence of audio) sequence.at(time, true);
       onProgress(time);
     }).then(() => {
@@ -209,7 +210,7 @@ async function drawCurrentExportSample() {
   const { signal } = controller;
   const sequences = [];
   try {
-    const settings = readExportSettings();
+    const settings = destinationSettings();
     const plan = buildExportPlan();
     const size = exportDimensions(plan.reference, settings);
     const factor = Math.min(1, 720 / Math.max(size.width, size.height));
@@ -220,7 +221,7 @@ async function drawCurrentExportSample() {
     signal.throwIfAborted();
     exportCanvas.width = Math.max(1, Math.round(size.width * factor));
     exportCanvas.height = Math.max(1, Math.round(size.height * factor));
-    drawExportFrame(exportCanvas.getContext('2d'), exportCanvas, layers, settings.fit, time, settings.frameRate);
+    drawExportFrameWithLayout(exportCanvas.getContext('2d'), exportCanvas, layers, settings, time);
     exportCanvas.hidden = false;
   } catch (error) {
     if (!signal.aborted) exportStatus.textContent = error.message;
@@ -243,29 +244,46 @@ function updateExportSummary() {
   $('exportVisibilityHint').textContent = $('exportFormat').value === 'android-mp4'
     ? 'Modo experimental. Android puede suspender el renderizador al bloquear la pantalla.'
     : 'El montaje se renderiza en tiempo real. Mantén esta pestaña visible hasta terminar.';
-  $('editExportFrame').hidden = audioOnly;
+  $('editExportFrame').hidden = audioOnly || $('exportDestination').value !== 'project';
+  $('exportDestination').disabled = audioOnly || $('exportFormat').value === 'android-mp4';
   $('sampleExport').hidden = audioOnly;
+  if ($('exportFormat').value === 'android-mp4' && state.clips.some(clip => clip.reverse || clip.ramp)) {
+    $('exportVisibilityHint').textContent = 'Para invertir o cambiar progresivamente la velocidad, selecciona MP4 o WebM.';
+    $('startExport').disabled = true;
+    return;
+  }
   if (audioOnly) {
     $('exportDimensions').textContent = 'Solo audio · Estéreo · 44,1 kHz · ' + mp3Bitrate + ' kbps';
     $('startExport').disabled = false;
     return;
   }
   try {
-    const settings = readExportSettings();
+    const settings = destinationSettings();
     const dimensions = exportDimensions(exportReferenceAsset(), settings);
     showExportDimensions(dimensions);
     const extension = $('exportFormat').value;
+    const destination = $('exportDestination').value;
     $('startExport').disabled = false;
     if (extension !== 'android-mp4') {
       const format = exportFormats().find(item => item.extension === extension);
       const summarize = async () => {
         let withAudio = true;
         try { withAudio = Boolean(buildExportPlan(true).audio.length); } catch { /* Se informa al exportar. */ }
-        const config = await canUseWebCodecs(dimensions.width, dimensions.height, settings.frameRate, extension, withAudio);
-        if (!exportDialog.open || exportController || $('exportFormat').value !== extension) return;
-        $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma. La mezcla de audio, si existe, se realiza en tiempo real.' :
-          format?.type ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : 'No hay un codificador disponible para este formato y tamaño.';
-        $('startExport').disabled = !config && !format?.type;
+        const config = await canUseWebCodecs(dimensions.width, dimensions.height, settings.frameRate, extension, withAudio, settings);
+        const recorder = settings.sizeLimit ? compatibleWhatsAppRecorder(withAudio) : format?.type;
+        const codecMessage = settings.sizeLimit && !config && !recorder ? await whatsAppCodecMessage(withAudio, dimensions, settings) : '';
+        if (!exportDialog.open || exportController || $('exportFormat').value !== extension || $('exportDestination').value !== destination) return;
+        if (!config && state.clips.some(clip => clip.reverse)) {
+          $('exportVisibilityHint').textContent = reverseExportHint;
+          $('startExport').disabled = true;
+          return;
+        }
+        $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma' +
+          (config.video.hardwareAcceleration === 'prefer-hardware' ? ' · Se prioriza el codificador de hardware.' : '.') :
+          recorder ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : codecMessage || 'No hay un codificador compatible con este destino y tamaño.';
+        if (settings.privacyLayout) $('exportVisibilityHint').textContent +=
+          ' Se conserva el encuadre del proyecto para mantener las zonas difuminadas en su sitio.';
+        $('startExport').disabled = !config && !recorder;
       };
       summarize();
     }
@@ -301,7 +319,7 @@ async function startExport() {
   const nativeMp4 = format.extension === 'android-mp4';
   let plan, settings;
   try {
-    if (!audioOnly) settings = readExportSettings();
+    if (!audioOnly) settings = destinationSettings();
     plan = buildExportPlan(audioOnly);
     if (audioOnly && !plan.audio.length) throw new Error('Añade o activa algún clip de audio para exportar a MP3.');
   } catch (error) { exportStatus.textContent = error.message; return; }
@@ -323,20 +341,25 @@ async function startExport() {
     window.setAndroidExportScreenOn?.(true);
     if (!audioOnly && !nativeMp4) {
       const { width, height } = exportDimensions(plan.reference, settings);
-      frameConfig = await canUseWebCodecs(width, height, settings.frameRate, format.extension, Boolean(plan.audio.length));
-      if (!frameConfig && !format.type) throw new Error('No hay un codificador disponible para el formato seleccionado.');
+      frameConfig = await canUseWebCodecs(width, height, settings.frameRate, format.extension, Boolean(plan.audio.length), settings);
+      if (!frameConfig && state.clips.some(clip => clip.reverse)) throw new Error(reverseExportHint);
+      if (!frameConfig && !(settings.sizeLimit ? compatibleWhatsAppRecorder(plan.audio.length) : format.type)) {
+        if (settings.sizeLimit) throw new Error(await whatsAppCodecMessage(Boolean(plan.audio.length), { width, height }, settings));
+        throw new Error('No hay un codificador disponible para el formato seleccionado.');
+      }
     }
+    if (nativeMp4 && state.clips.some(clip => clip.reverse || clip.ramp)) throw new Error(reverseExportHint);
+    const estimate = exportEstimate();
     const onProgress = time => {
       if (!audioOnly) showExportDimensions(exportCanvas);
       exportProgress.value = time / plan.length;
-      const message = (audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %';
+      const message = (audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %' + estimate(exportProgress.value);
       if (exportStatus.textContent !== message) exportStatus.textContent = message;
     };
-    for (const segment of nativeMp4 ? [] : plan.audio.flat()) {
-      if (!segment.analyze) continue;
-      exportStatus.textContent = 'Preparando audio de «' + segment.asset.name + '»…';
-      segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, controller.signal);
+    if (nativeMp4 && plan.audio.some(lane => lane.some(segment => segment.clip.ducking))) {
+      throw new Error('El MP4 experimental aún no admite atenuación con voz. Selecciona MP4 o WebM.');
     }
+    if (!nativeMp4) await prepareExportAudio(plan, controller.signal, message => { exportStatus.textContent = message; });
     controller.signal.throwIfAborted();
     const name = $('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Montaje';
     if (nativeMp4) {
@@ -360,7 +383,7 @@ async function startExport() {
           showExportDimensions(exportCanvas);
           const start = plan.audio.length ? 0.5 : 0;
           exportProgress.value = start + step.frame / step.total * (1 - start);
-          exportStatus.textContent = 'Fotograma ' + step.frame + ' de ' + step.total;
+          exportStatus.textContent = 'Fotograma ' + step.frame + ' de ' + step.total + estimate(step.frame / step.total);
         }
       }, settings, frameConfig);
     } else {
@@ -372,6 +395,9 @@ async function startExport() {
     }
     controller.signal.throwIfAborted();
 
+    if (settings?.sizeLimit && blob.size >= settings.sizeLimit) {
+      throw new Error('El vídeo ocupa ' + (blob.size / 1e6).toFixed(1) + ' MB y supera el límite de WhatsApp. Recorta el montaje para enviarlo.');
+    }
     exportUrl = URL.createObjectURL(blob);
     exportDownload.href = exportUrl;
     exportDownload.download = name + '.' + extension;
@@ -382,7 +408,7 @@ async function startExport() {
     const blurMissing = !audioOnly && !('filter' in exportCanvas.getContext('2d')) &&
       state.clips.some(clip => clip.transform?.blur || clip.cameraKeys?.some(key => key.blur) ||
         clip.animIn?.type === 'blurIn' || clip.animOut?.type === 'blurIn');
-    exportStatus.textContent = audioOnly ? 'MP3 listo para descargar.' : 'Vídeo listo para descargar.' +
+    exportStatus.textContent = audioOnly ? 'MP3 listo para descargar.' : 'Vídeo listo para descargar · ' + (blob.size / 1e6).toFixed(2) + ' MB.' +
       (blurMissing ? ' Este navegador ha exportado sin desenfoque.' : '') +
       (lacksH264 ? ' Aviso: este navegador no ha grabado H.264, así que algunos reproductores no abrirán el MP4. Prueba con WebM u otro navegador.' : '');
     exportDownload.focus();
@@ -394,6 +420,7 @@ async function startExport() {
     document.removeEventListener('visibilitychange', onVisibility);
     exportController = null;
     setExportOptionsDisabled(false);
+    $('exportDestination').disabled = audioOnly || nativeMp4;
     $('closeExport').textContent = 'Cerrar';
   }
 }
@@ -408,7 +435,10 @@ function closeExport() {
 $('exportVideo').onclick = openExportDialog;
 $('startExport').onclick = startExport;
 $('closeExport').onclick = closeExport;
-$('exportFormat').addEventListener('change', updateExportSummary);
+$('exportFormat').addEventListener('change', () => {
+  if (['mp3', 'android-mp4'].includes($('exportFormat').value)) $('exportDestination').value = 'project';
+  updateExportSummary();
+});
 $('editExportFrame').onclick = () => {
   closeExport();
   $('previewSettings').open = true;

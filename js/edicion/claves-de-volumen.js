@@ -134,7 +134,7 @@ const volumeLineY = volume => 88 - volume * 66;
 function drawVolumeKeys(layer, summary, clip) {
   const keys = visibleVolumeKeys(clip);
   const start = clip.start, end = endOf(clip);
-  const fraction = key => Math.max(0, Math.min(1, (key.time - clip.offset) / clipSourceLength(clip)));
+  const fraction = key => Math.max(0, Math.min(1, (clipTimelineTime(clip, key.time) - clip.start) / clip.length));
   const points = [[0, clipVolumeAt(clip, start)], ...keys.map(key => [fraction(key) * 100, key.volume]),
     [100, clipVolumeAt(clip, end)]];
   const ns = 'http://www.w3.org/2000/svg';

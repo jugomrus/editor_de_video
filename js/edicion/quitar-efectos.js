@@ -1,6 +1,13 @@
 'use strict';
 
 const removableClipEffects = [
+  ['color', 'Ajuste de color'],
+  ['crop', 'Recorte y reencuadre'],
+  ['layout', 'Disposición', clip => clipLayoutEffectLabel(clip)],
+  ['reverse', 'Vídeo invertido'],
+  ['ramp', 'Velocidad progresiva'],
+  ['blurZone', 'Zona difuminada'],
+  ['ducking', 'Atenuación con voz'],
   ['animIn', 'Animación de entrada', clip => animationLabels[clip.animIn?.type]],
   ['animOut', 'Animación de salida', clip => animationLabels[clip.animOut?.type]],
   ['textAnim', 'Animación del texto'],
@@ -18,8 +25,9 @@ function effectsOnClips(clips) {
   const items = [];
   for (const clip of clips) {
     for (const [key, title, value] of removableClipEffects) {
-      if (!(value ? value(clip) : clip[key])) continue;
-      const name = (key === 'animIn' || key === 'animOut') ? title + ' · ' + value(clip) : title;
+      const detail = value ? value(clip) : clip[key];
+      if (!detail) continue;
+      const name = (key === 'layout' || key === 'animIn' || key === 'animOut') ? title + ' · ' + detail : title;
       const target = [clipDisplayName(clip), state.tracks[clip.track].name, previewClockText(clip.start)].join(' · ');
       items.push({ name: name + ' · ' + target, clip, key });
     }
@@ -89,7 +97,10 @@ function removeAppliedEffects(items) {
     if (cut) cuts.add(cut.to);
     else if (key === 'endingFade') endingFade = 0;
     else if (key === 'chartGrowth') clip.chart = { ...clip.chart, growDuration: 0 };
-    else delete clip[key];
+    else if (key === 'layout') clearClipLayout(clip);
+    else if (key === 'ramp') {
+      for (const part of withLinkedClips([clip])) delete part.ramp;
+    } else delete clip[key];
   }
   if (cuts.size) state.transitions = state.transitions.filter(cut => !cuts.has(cut.to));
   refreshProjectDirty();
@@ -113,6 +124,16 @@ function openAppliedEffect(item) {
     $('openEndingFade').click();
   } else if (Object.hasOwn(audioFades, key)) {
     openAudioFade(clip, key);
+  } else if (key === 'color' || key === 'crop') {
+    openVisualAdjustment(clip, key);
+  } else if (key === 'layout') {
+    openClipLayout(clip);
+  } else if (key === 'reverse' || key === 'ramp') {
+    openTimeEffects(clip);
+  } else if (key === 'blurZone') {
+    openBlurZone(clip);
+  } else if (key === 'ducking') {
+    openDucking(clip);
   } else if (key === 'textAnim') {
     openTextEditor(clip);
     $('removeTextAnimation').hidden = false;

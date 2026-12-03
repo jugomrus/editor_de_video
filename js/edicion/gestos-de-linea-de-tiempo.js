@@ -91,16 +91,17 @@ function clipTrimRange(clip, asset, edge) {
     if (other.start >= end - epsilon) next = Math.min(next, other.start);
   }
   return edge === 'start'
-    ? [Math.min(0, Math.max(-clip.offset / clipRate(clip), previous - clip.start)), clip.length - minimum]
-    : [minimum - clip.length, Math.max(0, Math.min(next - end, (asset.duration - clip.offset - clipSourceLength(clip)) / clipRate(clip)))];
+    ? [Math.min(0, Math.max(clip.ramp ? 0 : -sourceHandleTime(clip, asset, 'start'), previous - clip.start)), clip.length - minimum]
+    : [minimum - clip.length, Math.max(0, Math.min(next - end, clip.ramp ? 0 : sourceHandleTime(clip, asset, 'end')))];
 }
 
 function trimmedClip(clip, edge, delta, range) {
   const change = range ? Math.max(range[0], Math.min(range[1], delta)) : delta;
   if (Math.abs(change) <= epsilon) return clip;
-  return edge === 'start'
-    ? fitClipAnimations({ ...clip, start: clip.start + change, offset: clip.offset + change * clipRate(clip), length: clip.length - change })
-    : fitClipAnimations({ ...clip, length: clip.length + change });
+  const next = edge === 'start'
+    ? { ...clip, start: clip.start + change, length: clip.length - change }
+    : { ...clip, length: clip.length + change };
+  return fitClipAnimations(cropBlurMovement(clip, clipMotionSlice(clip, next)));
 }
 
 function linkedTrimRange(clips, edge) {

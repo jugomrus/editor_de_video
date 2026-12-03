@@ -60,6 +60,7 @@ async function initRecovery() {
   try {
     const stored = await recoveryStore('readonly', store => store.get(recoveryKey));
     const previous = stored ?? localStorage.getItem(recoveryKey);
+    if (previous == null) return;
     const entry = JSON.parse(previous);
     if (previousWrites !== recoveryWrites || dirty || typeof entry?.project?.name !== 'string') return;
     const durable = stored ? true : await writeRecovery(previous);

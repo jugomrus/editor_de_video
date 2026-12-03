@@ -117,7 +117,8 @@ async function webmBlock(reader, box, keyframe) {
 }
 
 async function webmCluster(reader, cluster, tracks, cues) {
-  let time = 0;
+  let time = 0, indexedAudio = false;
+  const audioOnly = ![...tracks.values()].some(track => track.kind === 1);
   for (let offset = cluster.data; offset < cluster.end;) {
     const child = await reader.header(offset, cluster.end);
     if (cluster.unknown && webmLevelOne.has(child.id)) { cluster.end = offset; break; }
@@ -135,8 +136,9 @@ async function webmCluster(reader, cluster, tracks, cues) {
     const track = block && tracks.get(block.track);
     if (track) {
       const timestamp = time + block.time;
-      if (track.kind === 1 && block.keyframe && timestamp >= 0) {
+      if (timestamp >= 0 && (track.kind === 1 && block.keyframe || audioOnly && track.kind === 2 && !indexedAudio)) {
         cues.push({ timestamp, track: block.track, cluster, relative: child.start - cluster.data });
+        if (track.kind === 2) indexedAudio = true;
       }
       if (track.last === null || timestamp > track.last) {
         if (track.last !== null) track.step = timestamp - track.last;

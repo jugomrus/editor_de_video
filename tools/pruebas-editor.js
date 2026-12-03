@@ -125,4 +125,7 @@ window.addEventListener('load', async () => {
       assert(invalid, 'Debe rechazar «' + value + '».');
     }
   });
+  await runAdvancedEditorTests(editor, test);
+  await runAreaSelectionTests(editor, test);
+  await runDirectCropTests(editor, test);
 });

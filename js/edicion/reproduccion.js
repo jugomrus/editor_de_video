@@ -10,12 +10,13 @@ function resetPlayer(player) {
 }
 function positionPlayer(player) {
   if (player.target === null || player.media.readyState < 1) return;
-  player.media.currentTime = Math.min(player.target, player.media.duration);
+  const last = player.media.duration - 0.00001;
+  player.media.currentTime = Math.max(0, Math.min(player.target, last));
   player.target = null;
 }
-function connectPlayer(player, asset, key, time, force, rate = 1) {
+function connectPlayer(player, asset, key, time, force, rate = 1, seekOnly = false) {
   if (!asset?.url) { if (player.url) resetPlayer(player); return; }
-  const media = player.media, changed = player.key !== key;
+  const media = player.media, changed = player.key !== key || player.url !== asset.url;
   if (player.url !== asset.url) {
     media.src = asset.url;
     media.load();
@@ -23,11 +24,13 @@ function connectPlayer(player, asset, key, time, force, rate = 1) {
   }
   player.key = key;
   if (media.playbackRate !== rate) media.playbackRate = rate;
-  if (changed || force || (!media.seeking && player.target === null && Math.abs(media.currentTime - time) > 0.25 * rate)) {
+  if (seekOnly && !media.paused) media.pause();
+  const tolerance = reversePlayback || seekOnly ? 0.5 / outputFrameRate : 0.25 * rate;
+  if (changed || force || (!media.seeking && player.target === null && Math.abs(media.currentTime - time) > tolerance)) {
     player.target = time;
     positionPlayer(player);
   } else if (player.target !== null) player.target = time;
-  if (playing && media.paused && (changed || force)) {
+  if (playing && !reversePlayback && !seekOnly && media.paused && (changed || force)) {
     media.play().catch(error => {
       if (playing && player.key === key && error.name !== 'AbortError') notice('No se ha podido reproducir: ' + asset.name);
     });
@@ -56,7 +59,7 @@ function previewAnalysisClips() {
 
 function currentPreviewAnalysisKey() {
   return JSON.stringify(previewAnalysisClips().map(clip => [
-    clip.id, assetOf(clip.asset).url, clipRate(clip), effectClipRange(clip), clip.normalizePeak, clip.noiseReduction,
+    clip.id, assetOf(clip.asset).url, clipRate(clip), clip.ramp, effectClipRange(clip), clip.normalizePeak, clip.noiseReduction,
   ]));
 }
 
@@ -80,7 +83,7 @@ function releaseAudioPlayer(player) {
 
 function syncAudio(force) {
   const audible = new Set();
-  if (!state.source && playing) {
+  if (!state.source && playing && !reversePlayback) {
     for (const clip of state.clips) {
       const track = state.tracks[clip.track], asset = assetOf(clip.asset);
       if (track.kind !== 'audio' || track.muted || !asset.url) continue;
@@ -102,14 +105,14 @@ function syncAudio(force) {
         player.processedBlob = analysis?.blob;
         player.processedUrl = analysis?.blob ? URL.createObjectURL(analysis.blob) : null;
       }
-      const gain = clipAudioGain(clip, state.time) * enhancementGain(clip, analysis, bypass);
+      const gain = clipAudioGain(clip, state.time) * enhancementGain(clip, analysis, bypass) * duckingGain(previewDucking.get(clip.id), state.time);
       if (previewAudioContext) {
         player.route ??= createClipAudioRoute(previewAudioContext, player.media, previewMixMeter.input);
         player.route.set(gain, player.key !== clip.id || force);
       } else player.media.volume = Math.min(1, gain);
       const source = player.processedUrl ? { ...asset, url: player.processedUrl } : asset;
       const time = Math.max(0, clipSourceTime(clip, state.time) - (analysis?.origin ?? 0));
-      connectPlayer(player, source, clip.id, time, force, clipRate(clip));
+      connectPlayer(player, source, clip.id, time, force, clipPlaybackRate(clip, state.time));
     }
   }
   for (const [track, player] of audioPlayers) {
@@ -146,7 +149,7 @@ function syncPreview(force = false) {
   const frames = previewFrameCount(limit);
   $('clock').textContent = previewClockText(time) + ' / ' + previewClockText(limit);
   $('play').disabled = limit === 0;
-  $('play').textContent = playing ? '❚❚ Pausar' : previewAudioPreparation ? 'Cancelar análisis' : '▶ Reproducir';
+  $('play').textContent = playing ? (reversePlayback ? '◀ Retrocediendo · Pausar' : '❚❚ Pausar') : previewAudioPreparation ? 'Cancelar análisis' : '▶ Reproducir';
   $('previousFrame').disabled = adjacentFrame(time, frames, -1) === null;
   $('nextFrame').disabled = adjacentFrame(time, frames, 1) === null;
   const frameNumber = frames ? Math.min(frames, Math.floor(time * outputFrameRate + epsilon) + 1) : 0;
@@ -166,8 +169,10 @@ function playDuration() {
 let animationPreviewEnd;
 function pause() {
   animationPreviewEnd = undefined;
+  reversePlayback = false;
   cancelPreviewAudioPreparation();
   previewAudioAnalysis.clear();
+  previewDucking.clear();
   previewAnalysisKey = undefined;
   playing = false;
   cancelAnimationFrame(frame);
@@ -206,12 +211,22 @@ function tick(now) {
   if (!playing) return;
   const elapsed = (now - lastTick) / 1000;
   lastTick = now;
-  const limit = animationPreviewEnd ?? playDuration();
-  if (state.source) sourceTime = Math.min(limit, sourceTime + elapsed);
-  else state.time = Math.min(limit, state.time + elapsed);
-  if ((state.source ? sourceTime : state.time) >= limit) {
-    if (animationPreviewEnd !== undefined) state.time = Math.max(0, (Math.ceil(limit * outputFrameRate - epsilon) - 1) / outputFrameRate);
+  const full = playDuration();
+  const min = state.source ? 0 : Math.min(full, previewRange.in ?? 0);
+  const limit = animationPreviewEnd ?? Math.min(full, state.source ? full : previewRange.out ?? full);
+  const current = state.source ? sourceTime : state.time;
+  const next = reversePlayback ? Math.max(min, current - elapsed) : Math.min(limit, current + elapsed);
+  if (state.source) sourceTime = next;
+  else state.time = next;
+  if (reversePlayback ? next <= min : next >= limit) {
+    if (!state.source && (animationPreviewEnd !== undefined || previewRange.out !== null)) {
+      state.time = Math.max(0, (Math.ceil(limit * outputFrameRate - epsilon) - 1) / outputFrameRate);
+    }
     pause();
+    if (previewDuckingDraft) {
+      previewDuckingDraft.status.textContent = 'Muestra terminada.';
+      previewDuckingDraft.listen.textContent = 'Escuchar muestra';
+    }
   }
   syncPreview();
   $('split').disabled = $('toolsSplit').disabled = !splitTargets().length;
@@ -227,7 +242,11 @@ async function togglePlayback() {
   }
   if (!playDuration()) return;
   if (state.source && sourceTime >= playDuration()) sourceTime = 0;
-  if (!state.source && state.time >= playDuration()) state.time = 0;
+  if (!state.source) {
+    const start = Math.min(duration(), previewRange.in ?? 0);
+    const end = Math.min(duration(), previewRange.out ?? duration());
+    if (!previewDuckingDraft && (state.time < start || state.time >= (previewRange.out === null ? end : end - 1 / outputFrameRate + epsilon))) state.time = start < end ? start : 0;
+  }
   if (!state.source) {
     const controller = new AbortController();
     const { signal } = controller;
@@ -247,6 +266,10 @@ async function togglePlayback() {
         previewMixMeter ??= createMixMeter(previewAudioContext, previewAudioContext.destination);
         await previewAudioContext.resume();
       }
+      previewDucking = await prepareDucking(clips, signal, message => {
+        notice(message);
+        if (previewDuckingDraft) previewDuckingDraft.status.textContent = message;
+      }, previewDuckingDraft);
       for (const clip of enhanced) {
         if (!clip.normalizePeak && !clip.noiseReduction?.strength) continue;
         signal.throwIfAborted();
@@ -257,13 +280,15 @@ async function togglePlayback() {
         previewAudioAnalysis.set(clip.id, analysis);
       }
       signal.throwIfAborted();
-      if (previewAudioAnalysis.size) notice('Audio preparado.');
+      if (previewAudioAnalysis.size || previewDucking.size) notice('Audio preparado.');
+      if (previewDuckingDraft) previewDuckingDraft.status.textContent = 'Reproduciendo muestra con atenuación…';
     } catch (error) {
       if (signal.aborted) return;
       previewAudioPreparation = null;
       pause();
       syncPreview();
       notice(error.message);
+      if (previewDuckingDraft) previewDuckingDraft.status.textContent = error.message;
       return;
     }
     previewAudioPreparation = null;

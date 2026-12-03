@@ -5,7 +5,7 @@ const video = $('video');
 const trackTypes = { video: 'Vídeo', image: 'Imagen', audio: 'Audio', text: 'Texto', shape: 'Forma', subtitles: 'Subtítulos', chart: 'Gráfico' };
 const assetDragType = 'application/x-video-asset';
 const makeTrack = (kind, name) => ({ kind, name, muted: false });
-const state = { assets: [], tracks: [makeTrack('video', 'Vídeo 1')], clips: [], transitions: [], active: 0, selection: new Set(), zoom: 36, time: 0, source: null };
+const state = { assets: [], tracks: [makeTrack('video', 'Vídeo 1')], clips: [], transitions: [], markers: [], active: 0, selection: new Set(), zoom: 36, time: 0, source: null };
 const audioPlayers = new Map();
 const picture = { media: video, url: null, key: null, target: null };
 let playing = false, frame = 0, lastTick = 0, busy = false, dirty = false, sourceTime = 0, clipboard = [];
@@ -20,8 +20,6 @@ const lengthOf = clip => clip.length;
 const minimumClipRate = 0.25, maximumClipRate = 4;
 const clipRate = clip => clip.rate ?? 1;
 const clipSourceLength = clip => clip.length * clipRate(clip);
-const clipSourceTime = (clip, time) => clip.offset + (time - clip.start) * clipRate(clip);
-const clipTimelineTime = (clip, time) => clip.start + (time - clip.offset) / clipRate(clip);
 const endOf = clip => clip.start + lengthOf(clip);
 const duration = () => state.clips.reduce((max, clip) => Math.max(max, endOf(clip)), 0);
 const selectedClips = () => state.clips.filter(clip => state.selection.has(clip.id));
@@ -159,6 +157,8 @@ async function importFiles(files, position) {
 function renderLibrary() {
   $('assetCount').textContent = '· ' + state.assets.length;
   const library = $('library');
+  stopLibraryPreviews();
+  syncProxyStorage();
   library.replaceChildren();
   if (!state.assets.length) {
     const empty = element('div', 'empty');
@@ -166,19 +166,24 @@ function renderLibrary() {
       element('span', 'hint', 'Arrastra aquí tus archivos o pulsa «Importar archivos».'));
     library.append(empty);
   }
-  for (const asset of state.assets) {
+  const matches = visibleLibraryAssets();
+  if (state.assets.length && !matches.length) library.append(element('p', 'empty', 'No hay archivos que coincidan con la búsqueda.'));
+  for (const asset of matches) {
     const uses = state.clips.filter(clip => clip.asset === asset.id);
     const videos = uses.filter(clip => kindOf(clip) === 'video').length;
     const audios = uses.length - videos;
     const card = element('div', 'asset');
     const title = makeButton(asset.name, () => {
+      if (!asset.url) { relinkSpecificAsset(asset); return; }
       pause(); state.source = asset.id; sourceTime = 0; syncPreview(true);
     }, 'assetTitle');
-    title.title = asset.name + ' · Reproducir archivo original';
-    title.disabled = !asset.url;
+    title.title = asset.name + (asset.url ? ' · Reproducir archivo original' : ' · Volver a vincular');
+    if (!asset.url) title.setAttribute('aria-label', 'Volver a vincular ' + asset.name);
     const track = trackFor(asset);
-    const add = makeButton('＋ Añadir', () => insertClip(asset.id, track));
-    add.title = track < 0 ? 'Crear una pista de ' + (asset.kind === 'audio' ? 'audio' : 'vídeo') : 'Añadir a ' + state.tracks[track].name;
+    const standaloneAudio = asset.kind === 'audio';
+    const add = makeButton('＋ Añadir', () => standaloneAudio ? addStandaloneAudio(asset) : insertClip(asset.id, trackFor(asset)));
+    add.title = standaloneAudio ? 'Añadir al inicio en una pista de audio propia' :
+      track < 0 ? 'Crear una pista de vídeo' : 'Añadir a ' + state.tracks[track].name;
     add.disabled = !asset.url;
     const length = assetLength(asset);
     const info = element('div', 'assetInfo', trackTypes[asset.kind] + ' · ' + clockText(length) + ' · ');
@@ -196,7 +201,8 @@ function renderLibrary() {
     remove.title = 'Quitar «' + asset.name + '» de la biblioteca';
     remove.setAttribute('aria-label', remove.title);
     remove.disabled = busy;
-    card.append(title, add, remove, info);
+    card.classList.toggle('assetInUse', Boolean(uses.length));
+    card.append(libraryThumbnail(asset, card), title, add, remove, info);
     library.append(card);
   }
 }
@@ -212,9 +218,9 @@ function removeLibraryAsset(asset) {
   state.assets.splice(index, 1);
   editClips(state.clips.filter(clip => !ids.has(clip.id)), 'Archivo retirado de la biblioteca. Puedes deshacerlo.');
 }
-function insertClip(assetId, track, start) {
+function insertClip(assetId, track, start, { length: requestedLength, standaloneAudio } = {}) {
   const asset = assetOf(assetId);
-  if (!asset?.url) return;
+  if (busy || !asset?.url) return;
   const kind = asset.kind === 'audio' ? 'audio' : 'video';
   if (track >= 0 && asset.kind !== 'video' && state.tracks[track].kind !== kind) {
     notice('Coloca el archivo en una pista compatible.'); return;
@@ -224,22 +230,23 @@ function insertClip(assetId, track, start) {
   }
   const tail = clipsOn(track).reduce((max, clip) => Math.max(max, endOf(clip)), 0);
   const position = start ?? tail;
-  const length = assetLength(asset);
+  const length = requestedLength ?? assetLength(asset);
   if (position + length > maxTimeline || clipsOn(track).some(c => c.start < position + length - epsilon && endOf(c) > position + epsilon)) {
     notice('Ese tramo de la pista está ocupado o queda fuera de la línea de tiempo.'); return;
   }
   recordEdit();
   if (track < 0) track = appendTrack(kind);
-  const { clip, audio } = placeClip(asset, track, position);
+  if (standaloneAudio) state.tracks[track].standaloneAudio = true;
+  const { clip, audio } = placeClip(asset, track, position, false, length);
   selectInsertedClip(clip);
-  if (audio) $('scroller').scrollTop = $('scroller').scrollHeight;
+  if (audio || standaloneAudio) $('scroller').scrollTop = $('scroller').scrollHeight;
   notice(audio ? 'Vídeo y audio añadidos y vinculados.' : 'Añadido a ' + state.tracks[track].name + ' · ' + asset.name);
 }
-function placeClip(asset, track, start, newAudioTrack = false) {
-  const clip = { id: id(), asset: asset.id, track, start, offset: 0, length: assetLength(asset) };
+function placeClip(asset, track, start, newAudioTrack = false, length = assetLength(asset)) {
+  const clip = { id: id(), asset: asset.id, track, start, offset: 0, length };
   const audio = state.tracks[track].kind === 'video' && asset.kind === 'video' && asset.hasAudio !== false;
   if (audio) {
-    let audioTrack = newAudioTrack ? -1 : state.tracks.findIndex((row, i) => row.kind === 'audio' && !row.muted &&
+    let audioTrack = newAudioTrack ? -1 : state.tracks.findIndex((row, i) => row.kind === 'audio' && !row.muted && !row.standaloneAudio &&
       canPlace([{ ...clip, track: i }]));
     if (audioTrack < 0) audioTrack = appendTrack('audio');
     clip.linkId = id();
@@ -263,8 +270,10 @@ function placeInPreview(assets, position) {
     if (position + length > maxTimeline) { skipped++; continue; }
     if (!first) recordEdit();
     let track;
-    if (asset.kind === 'audio') track = appendTrack('audio');
-    else {
+    if (asset.kind === 'audio') {
+      track = appendTrack('audio');
+      state.tracks[track].standaloneAudio = true;
+    } else {
       const initialTrack = state.clips.some(clip => kindOf(clip) === 'video') ? -1 :
         state.tracks.findIndex(row => row.kind === 'video' && row.name === 'Vídeo 1');
       track = initialTrack < 0 ? prependVisualTrack() : initialTrack;
@@ -353,7 +362,7 @@ function splitClips(track) {
     delete second.fadeIn;
     delete first.animOut;
     delete second.animIn;
-    return [fitClipAnimations(first), fitClipAnimations(second)];
+    return [first, second].map(part => fitClipAnimations(cropBlurMovement(clip, clipMotionSlice(clip, part))));
   });
   state.transitions = state.transitions.map(transition => outgoingCuts.has(transition.from) ?
     { ...transition, from: outgoingCuts.get(transition.from) } : transition);
@@ -366,25 +375,29 @@ function removeClips(clips, message = 'Clips retirados de la línea de tiempo.')
   for (const key of ids) state.selection.delete(key);
   editClips(state.clips.filter(clip => !ids.has(clip.id)), message);
 }
+function clipboardFromClips(clips, anchor) {
+  const start = clips.reduce((min, clip) => Math.min(min, clip.start), Infinity);
+  if (!clips.some(clip => clip.track === anchor)) anchor = clips[0].track;
+  return clips.map(clip => ({ ...clip, kind: kindOf(clip), track: clip.track - anchor, start: clip.start - start }));
+}
 function copyClips(clips, cut = false, anchor = state.active) {
   if (!clips.length) { notice('La pista está vacía.'); return; }
   clips = withLinkedClips(clips);
-  const start = clips.reduce((min, clip) => Math.min(min, clip.start), Infinity);
-  if (!clips.some(clip => clip.track === anchor)) anchor = clips[0].track;
-  clipboard = clips.map(clip => ({ ...clip, kind: kindOf(clip), track: clip.track - anchor, start: clip.start - start }));
+  clipboard = clipboardFromClips(clips, anchor);
   if (cut) removeClips(clips, 'Cortados: ' + clips.length + '. Usa «Pegar» para colocarlos.');
   else { updateSelection(); notice('Copiados: ' + clips.length + '. Usa «Pegar» para colocarlos.'); }
 }
-function pasteClips(track = state.active) {
+function pasteClips(track = state.active, time = state.time, quiet = false) {
   if (!clipboard.length) { notice('Copia o corta algún clip primero.'); return; }
   if (clipboard.some(clip => !assetOf(clip.asset))) {
     notice('Algún archivo copiado se ha quitado de la biblioteca. Deshaz su eliminación para pegar los clips.');
     return;
   }
   const anchorKind = clipboard.find(clip => clip.track === 0).kind;
-  const links = new Map(), proposed = [], partners = [];
+  const links = new Map(), layoutGroups = new Map(), proposed = [], partners = [];
   for (const { kind, ...clip } of clipboard) {
-    const item = { ...clip, id: id(), linkId: remapLink(clip.linkId, links), track: track + clip.track, start: state.time + clip.start };
+    const item = { ...clip, id: id(), linkId: remapLink(clip.linkId, links), track: track + clip.track, start: time + clip.start };
+    item.layout = layoutForPaste(clip, clipboard, layoutGroups);
     if (clip.linkId && kind !== anchorKind) partners.push({ item, kind });
     else proposed.push(item);
   }
@@ -397,12 +410,14 @@ function pasteClips(track = state.active) {
   }
   if (state.tracks[track]?.kind !== anchorKind || clipboard.some(clip =>
       (!clip.linkId || clip.kind === anchorKind) && state.tracks[track + clip.track]?.kind !== clip.kind) || !canPlace(proposed)) {
-    notice('Para pegar, elige un punto libre y pistas compatibles con los clips copiados.'); return;
+    if (!quiet) notice('Para pegar, elige un punto libre y pistas compatibles con los clips copiados.');
+    return false;
   }
   recordEdit();
   state.active = track;
   state.selection = new Set(proposed.map(clip => clip.id));
   editClips(state.clips.concat(proposed), 'Pegados: ' + proposed.length);
+  return true;
 }
 function unlinkSelectedClips() {
   const selected = selectedClips();

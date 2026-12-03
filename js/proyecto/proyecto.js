@@ -3,7 +3,9 @@
 function projectContents() {
   const fonts = serializeTextFonts();
   const hasText = fonts.length || state.clips.some(clip => clip.text);
-  return { version: usesProjectV4() ? 4 : hasText ? 3 : 2, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
+  const version = state.clips.some(clip => clip.layout || clip.ramp || clip.reverse) ? 5 : usesProjectV4() ? 4 : hasText ? 3 : 2;
+  return { version, ...(fonts.length ? { fonts } : {}), name: $('projectName').value, tracks: state.tracks,
+    ...(state.markers.length ? { markers: state.markers } : {}),
     ...(endingFade ? { endingFade } : {}),
     output: Object.fromEntries(previewOptionIds.map(id => [id, $(id).value])),
     assets: state.assets.map(({ url, file, ...asset }) => asset), clips: state.clips, transitions: state.transitions };
@@ -30,20 +32,16 @@ function saveProject() {
   cancelClipDrag();
   endCompositionGesture(true);
   const project = projectContents();
-  const link = element('a');
-  const url = link.href = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
-  link.download = ($('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Proyecto') + '.json';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const data = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+  downloadLocalFile(data, ($('projectName').value.trim() || 'Proyecto') + '.json');
   savedProject = JSON.stringify(project);
+  rememberRecentProject(project);
   dirty = false;
   writeRecovery();
   notice(state.assets.length ? 'Proyecto descargado. Conserva los archivos originales para volver a vincularlos.' : 'Proyecto descargado.');
 }
 function readProject(project) {
-  if (!project || ![1, 2, 3, 4].includes(project.version) || typeof project.name !== 'string' ||
+  if (!project || ![1, 2, 3, 4, 5].includes(project.version) || typeof project.name !== 'string' ||
       !Array.isArray(project.tracks) || !project.tracks.length || !Array.isArray(project.assets) || !Array.isArray(project.clips)) return null;
   const legacy = project.version === 1;
   const fonts = project.version >= 3 ? project.fonts ?? [] : [];
@@ -51,7 +49,8 @@ function readProject(project) {
   const fontIds = new Set(fonts.map(font => font.id));
   const tracks = legacy ? project.tracks.map(name => makeTrack('video', name)) : project.tracks;
   if (!tracks.every(t => t && typeof t.name === 'string' && t.name.length <= 80 &&
-      (t.kind === 'video' || t.kind === 'audio') && typeof t.muted === 'boolean')) return null;
+      (t.kind === 'video' || t.kind === 'audio') && typeof t.muted === 'boolean' &&
+      (t.standaloneAudio === undefined || (t.kind === 'audio' && typeof t.standaloneAudio === 'boolean')))) return null;
   const assets = legacy ? project.assets.map(a => ({ ...a, kind: 'video' })) : project.assets;
   const byId = new Map(assets.map(asset => [asset?.id, asset]));
   if (byId.size !== assets.length || !assets.every(a => a && typeof a.id === 'string' &&
@@ -60,7 +59,7 @@ function readProject(project) {
       (a.frameRate === undefined || (Number.isFinite(a.frameRate) && a.frameRate >= 1 && a.frameRate <= 240)) &&
       (a.hasAudio === undefined || typeof a.hasAudio === 'boolean') &&
       (a.kind === 'video' || a.kind === 'image' || a.kind === 'audio'))) return null;
-  const builtInAssets = project.version === 4 ? [textAsset, shapeAsset, chartAsset, subtitleAsset] :
+  const builtInAssets = project.version >= 4 ? [textAsset, shapeAsset, chartAsset, subtitleAsset] :
     project.version === 3 ? [textAsset] : [];
   for (const asset of builtInAssets) {
     if (byId.has(asset.id)) return null;
@@ -77,6 +76,14 @@ function readProject(project) {
       (c.volumeKeys === undefined || (tracks[c.track].kind === 'audio' &&
         validVolumeKeys(c.volumeKeys, byId.get(c.asset).duration))) &&
       validAudioEnhancement(c, tracks[c.track].kind, byId.get(c.asset).duration) &&
+      validVisualAdjustments(c, byId.get(c.asset), tracks[c.track].kind) &&
+      validBlurZone(c, byId.get(c.asset), tracks[c.track].kind) &&
+      (c.brandLogoWidth === undefined || (tracks[c.track].kind === 'video' && byId.get(c.asset).kind === 'image' &&
+        Number.isFinite(c.brandLogoWidth) && c.brandLogoWidth >= 0.02 && c.brandLogoWidth <= 0.5)) &&
+      validDucking(c, tracks[c.track].kind) &&
+      validClipMotion(c, byId.get(c.asset), tracks[c.track].kind) &&
+      (c.layout === undefined || (tracks[c.track].kind === 'video' && ['video', 'image'].includes(byId.get(c.asset).kind) &&
+        validClipLayout(c.layout))) &&
       Object.keys(audioFades).every(key => c[key] === undefined ||
         (tracks[c.track].kind === 'audio' && Number.isFinite(c[key]) && c[key] >= minTransitionDuration && c[key] <= maxAudioFade)) &&
       Number.isFinite(c.start) && c.start >= 0 && c.start <= maxTimeline &&
@@ -121,25 +128,34 @@ function readProject(project) {
     const [first, second] = members;
     if (members.length === 2 && first.asset === second.asset && byId.get(first.asset).kind === 'video' &&
         tracks[first.track].kind !== tracks[second.track].kind && first.start === second.start &&
-        first.offset === second.offset && first.length === second.length && clipRate(first) === clipRate(second)) continue;
+        first.offset === second.offset && first.length === second.length && clipRate(first) === clipRate(second) &&
+        first.ramp?.from === second.ramp?.from && first.ramp?.to === second.ramp?.to) continue;
     for (const clip of members) delete clip.linkId;
   }
   const transitions = readTransitions(project.transitions, clips, tracks, key => byId.get(key));
   if (!transitions) return null;
   const fade = project.endingFade ?? 0;
   if (!Number.isFinite(fade) || fade < 0 || fade > 30) return null;
-  return { name: project.name, output: project.output, assets, tracks, clips, transitions, fonts, endingFade: fade };
+  const markers = project.markers ?? [];
+  if (!validTimelineMarkers(markers)) return null;
+  restoreClipLayouts(clips);
+  return { name: project.name, markers, output: project.output, assets, tracks, clips, transitions, fonts, endingFade: fade };
 }
-async function openProject(file, recovering = false) {
+async function openProject(file, recovering = false, remember = true) {
   if (!file || busy) return;
+  const bundle = /\.zip$/i.test(file.name ?? '');
+  const confirmOpen = () => !dirty || confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?');
+  if (bundle && !confirmOpen()) { notice('Apertura cancelada.'); return; }
   busy = true;
   let opened = false;
   updateHistoryButtons();
   $('import').disabled = $('open').disabled = true;
   try {
-    const project = readProject(JSON.parse(await file.text()));
+    const contents = bundle ? await withPackageProgress('Abriendo proyecto con medios', 'Comprobando archivos',
+      (signal, report) => openProjectPackage(file, signal, report)) : { project: readProject(JSON.parse(await file.text())) };
+    const { project, media } = contents;
     if (!project) throw new Error('Formato de proyecto inválido');
-    if (dirty && !confirm('Hay cambios sin guardar. ¿Abrir otro proyecto?')) return;
+    if (!bundle && !confirmOpen()) return;
     const families = new Set(project.clips.flatMap(clip => [clip.text?.family, clip.subtitles?.style.family, clip.chart?.style.family]).filter(Boolean));
     const [fonts, bundled] = await Promise.all([
       Promise.all(project.fonts.map(font => loadTextFont(font))),
@@ -152,6 +168,8 @@ async function openProject(file, recovering = false) {
     const previous = state.assets.filter(asset => asset.url);
     const candidates = groupMediaFiles(previous);
     const assets = project.assets.map(asset => {
+      const packaged = media?.get(asset.id);
+      if (packaged) return { ...asset, file: packaged, url: URL.createObjectURL(packaged) };
       const matches = candidates.get(mediaMatchKey(asset));
       const original = matches?.length === 1 ? matches[0] : null;
       return { ...asset, url: original?.url ?? null, file: original?.file ?? null,
@@ -161,10 +179,11 @@ async function openProject(file, recovering = false) {
     });
     const reused = new Set(assets.map(a => a.url));
     for (const original of previous) if (!reused.has(original.url)) URL.revokeObjectURL(original.url);
-    Object.assign(state, { assets, tracks: project.tracks, clips: project.clips, transitions: project.transitions, time: 0, source: null, active: 0, selection: new Set() });
+    Object.assign(state, { assets, tracks: project.tracks, clips: project.clips, transitions: project.transitions, markers: project.markers, time: 0, source: null, active: 0, selection: new Set() });
     setProjectTextFonts(fonts);
     $('projectName').value = project.name;
     endingFade = project.endingFade;
+    clearPreviewMarks();
     restoreProjectOutput(project.output);
     savedProject = JSON.stringify(projectContents());
     dirty = recovering;
@@ -177,14 +196,18 @@ async function openProject(file, recovering = false) {
     notice(assets.some(a => !a.url) ? message + ' Usa Vincular archivos si quedan medios pendientes.' : message);
     $('restoreRecovery').hidden = true;
     writeRecovery();
+    if (remember && !recovering) rememberRecentProject(projectContents(), file.name);
     opened = true;
     return true;
-  } catch { notice('No se ha podido abrir el proyecto. Selecciona un JSON guardado con este editor.'); }
+  } catch (error) {
+    if (error.name === 'AbortError') notice('Apertura cancelada.');
+    else notice('No se ha podido abrir el proyecto. ' + (bundle ? error.message : 'Selecciona un JSON o ZIP guardado con este editor.'));
+  }
   finally {
     busy = false;
     $('import').disabled = $('open').disabled = false;
     updateHistoryButtons();
-    if (opened) reconnectMedia({ auto: true });
+    if (opened) reconnectBrandMedia().then(() => reconnectMedia({ auto: true }));
   }
 }
 $('import').onclick = () => $('mediaInput').click();
@@ -261,7 +284,8 @@ document.addEventListener('keydown', event => {
     if (!button.disabled) button.click();
     return;
   }
-  if (event.target.closest('input,select,textarea,[role=slider]')) return;
+  if (event.target.isContentEditable || event.target.closest('input,select,textarea,[role=slider]')) return;
+  if (runEditorShortcut(event, key, modifier)) { event.preventDefault(); return; }
   const shortcut = !modifier && !event.altKey && !event.shiftKey && { ' ': 'play', s: 'split', ',': 'previousFrame', '.': 'nextFrame' }[key];
   if (shortcut) {
     const onButton = event.target.closest('button,summary,a,[role=tab]');
@@ -273,11 +297,13 @@ document.addEventListener('keydown', event => {
     if (!$(shortcut).disabled) $(shortcut).click();
     return;
   }
-  const action = modifier ? { x: 'cut', c: 'copy', v: 'paste' }[key] :
+  const action = modifier ? { a: 'selectAll', x: 'cut', c: 'copy', v: 'paste' }[key] :
     { delete: event.shiftKey ? 'rippleDelete' : 'remove' }[key];
   if (action && !$(action).disabled) { event.preventDefault(); $(action).click(); }
 });
 window.addEventListener('resize', () => { renderTimeline(); syncPreview(); });
-initRecovery();
+const recoveryReady = initRecovery();
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
 render();
+
+window.addEventListener('load', initEditorHome, { once: true });
