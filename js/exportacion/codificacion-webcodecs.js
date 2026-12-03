@@ -10,7 +10,7 @@ function hasFrameEncoder() {
 function canUseWebCodecs(width, height, frameRate, extension, audio, settings = {}) {
   frameRate = standardFrameRate(frameRate);
   if (!hasFrameEncoder() || (audio && (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function' ||
-      typeof AudioWorkletNode !== 'function' || !mp3AudioContext()))) return Promise.resolve(null);
+      (!offlineExportAudioContext() && !canCaptureExportAudio())))) return Promise.resolve(null);
   const rates = renderBitrates(width, height, settings);
   const key = [width, height, frameRate, extension, audio, rates.videoBitrate, rates.audioBitrate, Boolean(settings.sizeLimit)].join(':');
   if (!frameExportSupport.has(key)) {
@@ -83,17 +83,18 @@ function createFrameMuxer(extension, config) {
   return { muxer, target };
 }
 
-async function encodeFrameAudio(plan, controller, config, onProgress) {
+async function encodeFrameAudio(plan, controller, config, onProgress, visibility) {
   const { signal } = controller;
-  const packets = [];
-  const encoder = new AudioEncoder({
-    output(chunk, metadata) { packets.push({ chunk, metadata }); },
-    error(error) { controller.abort(error); },
-  });
-  let position = 0;
-  try {
-    encoder.configure(config);
-    await captureExportPcm(plan, controller, time => onProgress({ time, audio: true }), frameAudioRate, (left, right) => {
+  const mix = await prepareExportAudioMix(plan, frameAudioRate, signal);
+  while (true) {
+    await visibility.wait(signal);
+    const packets = [];
+    const encoder = new AudioEncoder({
+      output(chunk, metadata) { packets.push({ chunk, metadata }); },
+      error(error) { controller.abort(error); },
+    });
+    let position = 0, paused = false;
+    function encode(left, right) {
       signal.throwIfAborted();
       const data = new Float32Array(left.length + right.length);
       data.set(left);
@@ -103,23 +104,88 @@ async function encodeFrameAudio(plan, controller, config, onProgress) {
       try { encoder.encode(audio); }
       finally { audio.close(); }
       position += left.length;
-    });
-    await encoder.flush();
-    signal.throwIfAborted();
-    // Se guardan los paquetes comprimidos para intercalarlos con el vídeo en WebM.
-    return packets;
-  } finally {
-    if (encoder.state !== 'closed') encoder.close();
+    }
+    function pauseAudioEncoder() {
+      if (!document.hidden || paused) return;
+      // Reiniciar solo la compresión desde el PCM evita sumar dos arranques de AAC u Opus.
+      paused = true;
+      if (encoder.state !== 'closed') encoder.close();
+    }
+    if (mix) document.addEventListener('visibilitychange', pauseAudioEncoder);
+    try {
+      encoder.configure(config);
+      if (mix) {
+        const left = mix.getChannelData(0), right = mix.getChannelData(1);
+        for (let first = 0; first < mix.length && !paused; first += 4096) {
+          await waitForVideoQueue(encoder, signal);
+          if (paused) break;
+          const end = Math.min(first + 4096, mix.length);
+          encode(left.subarray(first, end).map(limitExportSample), right.subarray(first, end).map(limitExportSample));
+          onProgress({ time: Math.min(plan.length, end / frameAudioRate), audio: true });
+        }
+      } else {
+        visibility.setRealtime(true);
+        onProgress({ time: 0, audio: true, realtime: true });
+        await captureExportPcm(plan, controller, time => onProgress({ time, audio: true, realtime: true }), frameAudioRate, encode);
+        visibility.setRealtime(false);
+      }
+      if (!paused) await encoder.flush();
+      signal.throwIfAborted();
+      if (!paused) return packets;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!paused) throw error;
+    } finally {
+      if (mix) document.removeEventListener('visibilitychange', pauseAudioEncoder);
+      else visibility.setRealtime(false);
+      if (encoder.state !== 'closed') encoder.close();
+    }
   }
 }
 
-async function renderExportFrames(plan, format, canvas, controller, onProgress, settings, config) {
+function copyAvcDecoderConfig(config) {
+  const { description, codec, codedWidth, codedHeight } = config ?? {};
+  if (!description?.byteLength) throw new Error('El codificador H.264 no proporcionó su configuración de reproducción.');
+  const bytes = ArrayBuffer.isView(description)
+    ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
+    : new Uint8Array(description);
+  return { codec, codedWidth, codedHeight, bytes: bytes.slice() };
+}
+
+function sameAvcDecoderConfig(first, next) {
+  return first.codec === next.codec && first.codedWidth === next.codedWidth && first.codedHeight === next.codedHeight &&
+    first.bytes.length === next.bytes.length && first.bytes.every((byte, index) => byte === next.bytes[index]);
+}
+
+async function renderExportFrames(plan, format, canvas, controller, onProgress, settings, config, visibility) {
   const { signal } = controller;
   const { muxer, target } = createFrameMuxer(format.extension, config);
-  const video = plan.visual.map(segments => exportSequence(segments, null, signal));
-  let encoder;
+  const video = plan.visual.map(segments => exportSequence(segments, null, signal, true));
+  let encoder, draining, forceKey = true;
+  function pauseVideoEncoder() {
+    if (signal.aborted || !document.hidden || !encoder || draining || encoder.state === 'closed') return;
+    const current = encoder;
+    function close() { if (current.state !== 'closed') current.close(); }
+    signal.addEventListener('abort', close, { once: true });
+    draining = current.flush().catch(error => {
+      if (!signal.aborted) controller.abort(error);
+    }).finally(() => {
+      signal.removeEventListener('abort', close);
+      close();
+      encoder = undefined;
+      forceKey = true;
+    });
+  }
+  async function waitForVisibleVideo() {
+    while (document.hidden || draining) {
+      pauseVideoEncoder();
+      if (draining) { await draining; draining = undefined; }
+      await visibility.wait(signal);
+    }
+    signal.throwIfAborted();
+  }
   try {
-    const audio = config.audio ? await encodeFrameAudio(plan, controller, config.audio, onProgress) : [];
+    const audio = config.audio ? await encodeFrameAudio(plan, controller, config.audio, onProgress, visibility) : [];
     const { width, height, framerate } = config.video;
     Object.assign(canvas, { width, height });
     const context = canvas.getContext('2d', { alpha: false });
@@ -131,29 +197,52 @@ async function renderExportFrames(plan, format, canvas, controller, onProgress, 
         muxer.addAudioChunk(chunk, metadata);
       }
     }
-    encoder = new VideoEncoder({
-      output(chunk, metadata) {
-        try { addAudioThrough(chunk.timestamp); muxer.addVideoChunk(chunk, metadata); }
-        catch (error) { controller.abort(error); }
-      },
-      error(error) { controller.abort(error); },
-    });
-    encoder.configure(config.video);
+    let avcHeader;
+    function createVideoEncoder() {
+      let firstChunk = true;
+      const next = new VideoEncoder({
+        output(chunk, metadata) {
+          try {
+            if (format.extension === 'mp4' && (firstChunk || metadata?.decoderConfig?.description)) {
+              const header = copyAvcDecoderConfig(metadata?.decoderConfig);
+              if (avcHeader && !sameAvcDecoderConfig(avcHeader, header)) {
+                throw new Error('El codificador cambió la configuración H.264 al reanudar. Prueba a exportar en WebM.');
+              }
+              avcHeader ??= header;
+            }
+            firstChunk = false;
+            addAudioThrough(chunk.timestamp);
+            muxer.addVideoChunk(chunk, metadata);
+          } catch (error) { controller.abort(error); }
+        },
+        error(error) { controller.abort(error); },
+      });
+      try { next.configure(config.video); }
+      catch (error) { next.close(); throw error; }
+      return next;
+    }
+    document.addEventListener('visibilitychange', pauseVideoEncoder);
     const total = Math.max(1, Math.ceil(plan.length * framerate - epsilon));
     for (let index = 0; index < total; index++) {
-      await waitForVideoQueue(encoder, signal);
+      await waitForVisibleVideo();
+      if (encoder) await waitForVideoQueue(encoder, signal);
+      await waitForVisibleVideo();
       const time = index / framerate;
       const layers = await Promise.all(video.map(sequence => sequence.atFrame(time)));
-      signal.throwIfAborted();
+      await waitForVisibleVideo();
+      encoder ??= createVideoEncoder();
       drawExportFrameWithLayout(context, canvas, layers, settings, time);
       const timestamp = Math.round(index * 1e6 / framerate);
       const next = Math.round((index + 1) * 1e6 / framerate);
       const image = new VideoFrame(canvas, { timestamp, duration: next - timestamp });
-      try { encoder.encode(image, { keyFrame: index % 60 === 0 }); }
+      try { encoder.encode(image, { keyFrame: forceKey || index % 60 === 0 }); }
       finally { image.close(); }
+      forceKey = false;
       if (index % 8 === 0 || index + 1 === total) onProgress({ frame: index + 1, total });
     }
-    await encoder.flush();
+    await waitForVisibleVideo();
+    document.removeEventListener('visibilitychange', pauseVideoEncoder);
+    if (encoder) await encoder.flush();
     signal.throwIfAborted();
     addAudioThrough(Infinity);
     muxer.finalize();
@@ -163,6 +252,7 @@ async function renderExportFrames(plan, format, canvas, controller, onProgress, 
     controller.abort(error);
     throw error;
   } finally {
+    document.removeEventListener('visibilitychange', pauseVideoEncoder);
     if (encoder && encoder.state !== 'closed') encoder.close();
     for (const sequence of video) sequence.dispose();
   }

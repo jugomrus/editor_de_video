@@ -244,10 +244,8 @@ async function renderBatch(folder) {
   const errors = [], files = [], used = new Set();
   let count = 0;
   const canvas = element('canvas');
-  const visibility = () => {
-    if (document.hidden) controller.abort(new DOMException('Se ocultó la pestaña.', 'AbortError'));
-  };
-  document.addEventListener('visibilitychange', visibility);
+  const status = $('batchStatus');
+  const visibility = watchExportVisibility(controller, status);
   try {
     const { project, settings } = prepareBatchBase();
     if (folder) for await (const name of folder.keys()) used.add(name.toLowerCase());
@@ -256,9 +254,8 @@ async function renderBatch(folder) {
     const extension = $('batchFormat').value;
     const format = { extension };
     for (const [index, row] of rows.entries()) {
-      signal.throwIfAborted();
+      await visibility.wait();
       const prefix = 'Vídeo ' + (index + 1) + ' de ' + rows.length;
-      const status = $('batchStatus');
       status.textContent = prefix + ' · preparando';
       const renderController = new AbortController();
       const abortRender = () => renderController.abort(signal.reason);
@@ -272,8 +269,9 @@ async function renderBatch(folder) {
         if (!config) throw new Error('El navegador no admite la exportación por fotogramas para este formato y tamaño.');
         await prepareExportAudio(plan, renderController.signal, message => { status.textContent = prefix + ' · ' + message; });
         const blob = await renderExportFrames(plan, format, canvas, renderController, step => {
-          status.textContent = prefix + (step.audio ? ' · mezclando audio' : ' · fotograma ' + step.frame + ' de ' + step.total);
-        }, settings, config);
+          status.textContent = prefix + (step.realtime ? ' · audio en tiempo real · Mantén la pestaña visible' :
+            step.audio ? ' · mezclando audio' : ' · fotograma ' + step.frame + ' de ' + step.total);
+        }, settings, config, visibility);
         signal.throwIfAborted();
         const name = batchFileName(row, index, extension, used);
         if (folder) {
@@ -307,7 +305,7 @@ async function renderBatch(folder) {
     } catch (error) { errors.push(error.message); }
     $('batchStatus').textContent = count + ' vídeos generados.';
     $('batchErrors').textContent = errors.join('\n');
-    document.removeEventListener('visibilitychange', visibility);
+    visibility.dispose();
     batchController = undefined;
     lockBatch(false);
   }

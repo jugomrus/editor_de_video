@@ -253,6 +253,7 @@ function updateExportSummary() {
     return;
   }
   if (audioOnly) {
+    if (offlineExportAudioContext()) $('exportVisibilityHint').textContent = 'Si cambias de pestaña, la exportación se pausa y continúa al volver.';
     $('exportDimensions').textContent = 'Solo audio · Estéreo · 44,1 kHz · ' + mp3Bitrate + ' kbps';
     $('startExport').disabled = false;
     return;
@@ -279,7 +280,8 @@ function updateExportSummary() {
           return;
         }
         $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma' +
-          (config.video.hardwareAcceleration === 'prefer-hardware' ? ' · Se prioriza el codificador de hardware.' : '.') :
+          (config.video.hardwareAcceleration === 'prefer-hardware' ? ' · Se prioriza el codificador de hardware.' : '.') +
+          ' Si cambias de pestaña, la exportación se pausa y continúa al volver.' :
           recorder ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : codecMessage || 'No hay un codificador compatible con este destino y tamaño.';
         if (settings.privacyLayout) $('exportVisibilityHint').textContent +=
           ' Se conserva el encuadre del proyecto para mantener las zonas difuminadas en su sitio.';
@@ -333,10 +335,7 @@ async function startExport() {
   exportProgress.value = 0;
   exportStatus.textContent = 'Preparando los clips…';
   let frameConfig;
-  const onVisibility = () => {
-    if (!nativeMp4 && (!frameConfig || plan.audio.length) && document.hidden) controller.abort(new Error('Renderizado interrumpido al ocultar la pestaña. Puedes iniciarlo de nuevo.'));
-  };
-  document.addEventListener('visibilitychange', onVisibility);
+  const visibility = nativeMp4 ? null : watchExportVisibility(controller);
   try {
     window.setAndroidExportScreenOn?.(true);
     if (!audioOnly && !nativeMp4) {
@@ -350,16 +349,20 @@ async function startExport() {
     }
     if (nativeMp4 && state.clips.some(clip => clip.reverse || clip.ramp)) throw new Error(reverseExportHint);
     const estimate = exportEstimate();
-    const onProgress = time => {
+    const onProgress = (time, realtimeAudio = false) => {
       if (!audioOnly) showExportDimensions(exportCanvas);
       exportProgress.value = time / plan.length;
-      const message = (audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %' + estimate(exportProgress.value);
+      const message = (realtimeAudio ? 'Generando MP3 en tiempo real · Mantén la pestaña visible' :
+        audioOnly ? 'Generando MP3' : 'Renderizando') + ' · ' + Math.floor(time / plan.length * 100) + ' %' + estimate(exportProgress.value);
       if (exportStatus.textContent !== message) exportStatus.textContent = message;
     };
     if (nativeMp4 && plan.audio.some(lane => lane.some(segment => segment.clip.ducking))) {
       throw new Error('El MP4 experimental aún no admite atenuación con voz. Selecciona MP4 o WebM.');
     }
-    if (!nativeMp4) await prepareExportAudio(plan, controller.signal, message => { exportStatus.textContent = message; });
+    if (!nativeMp4) {
+      await visibility.wait();
+      await prepareExportAudio(plan, controller.signal, message => { exportStatus.textContent = message; });
+    }
     controller.signal.throwIfAborted();
     const name = $('projectName').value.trim().replace(/[<>:"/\\|?*]/g, '-') || 'Montaje';
     if (nativeMp4) {
@@ -370,24 +373,29 @@ async function startExport() {
       return;
     }
     let blob, extension, recordedType = '';
+    await visibility.wait();
     if (audioOnly) {
-      blob = await renderMp3(plan, controller, onProgress);
+      blob = await renderMp3(plan, controller, onProgress, visibility);
       extension = 'mp3';
     } else if (frameConfig) {
       extension = format.extension;
+      if (frameConfig.audio) exportStatus.textContent = 'Preparando la mezcla de audio…';
       blob = await renderExportFrames(plan, format, exportCanvas, controller, step => {
         if (step.audio) {
           exportProgress.value = step.time / plan.length * 0.5;
-          exportStatus.textContent = 'Mezclando audio · ' + Math.floor(step.time / plan.length * 100) + ' %';
+          exportStatus.textContent = (step.realtime ? 'Mezclando audio en tiempo real · Mantén la pestaña visible · ' :
+            'Mezclando audio · ') + Math.floor(step.time / plan.length * 100) + ' %';
         } else {
           showExportDimensions(exportCanvas);
           const start = plan.audio.length ? 0.5 : 0;
           exportProgress.value = start + step.frame / step.total * (1 - start);
           exportStatus.textContent = 'Fotograma ' + step.frame + ' de ' + step.total + estimate(step.frame / step.total);
         }
-      }, settings, frameConfig);
+      }, settings, frameConfig, visibility);
     } else {
+      visibility.setRealtime(true);
       const recording = await renderExport(plan, format, exportCanvas, controller, onProgress, settings);
+      visibility.setRealtime(false);
       recordedType = recording.type;
       extension = /^video\/mp4/i.test(recording.type) ? 'mp4' : /^video\/webm/i.test(recording.type) ? 'webm' : format.extension;
       exportStatus.textContent = 'Preparando el índice de reproducción…';
@@ -417,7 +425,7 @@ async function startExport() {
     exportStatus.textContent = error.name === 'AbortError' ? 'Renderizado cancelado.' : 'No se completó el renderizado. ' + exportErrorMessage(error);
   } finally {
     window.setAndroidExportScreenOn?.(false);
-    document.removeEventListener('visibilitychange', onVisibility);
+    visibility?.dispose();
     exportController = null;
     setExportOptionsDisabled(false);
     $('exportDestination').disabled = audioOnly || nativeMp4;

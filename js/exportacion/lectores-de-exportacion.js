@@ -1,13 +1,22 @@
 'use strict';
 
-function waitForExportMedia(media, ready, signal, filename) {
+function waitForExportMedia(media, ready, signal, filename, pauseWhenHidden) {
   return new Promise((resolve, reject) => {
     const events = ['loadedmetadata', 'loadeddata', 'canplay', 'seeked', 'load', 'error'];
-    const timeout = setTimeout(() => finish(new Error('No se pudo preparar «' + filename + '».')), 15000);
+    let timeout;
+    function updateTimeout() {
+      clearTimeout(timeout);
+      if (!pauseWhenHidden || !document.hidden) {
+        timeout = setTimeout(() => {
+          if (!pauseWhenHidden || !document.hidden) finish(new Error('No se pudo preparar «' + filename + '».'));
+        }, 15000);
+      }
+    }
     function finish(error) {
       clearTimeout(timeout);
       for (const event of events) media.removeEventListener(event, check);
       signal.removeEventListener('abort', abort);
+      if (pauseWhenHidden) document.removeEventListener('visibilitychange', updateTimeout);
       if (error) reject(error);
       else resolve();
     }
@@ -19,11 +28,13 @@ function waitForExportMedia(media, ready, signal, filename) {
     }
     for (const event of events) media.addEventListener(event, check);
     signal.addEventListener('abort', abort, { once: true });
+    if (pauseWhenHidden) document.addEventListener('visibilitychange', updateTimeout);
+    updateTimeout();
     check();
   });
 }
 
-function createExportReader(segment, mix, signal) {
+function createExportReader(segment, mix, signal, pauseWhenHidden) {
   if (isGeneratedClip(segment.clip)) return { media: null, ready: true, play() {}, dispose() {} };
   const still = segment.asset.kind === 'image';
   const media = element(still ? 'img' : mix ? 'audio' : 'video');
@@ -50,14 +61,14 @@ function createExportReader(segment, mix, signal) {
     if (analysis?.blob) processedUrl = URL.createObjectURL(analysis.blob);
     media.src = processedUrl ?? segment.asset.url;
     if (still) {
-      await waitForExportMedia(media, () => media.naturalWidth > 0, controller.signal, segment.asset.name);
+      await waitForExportMedia(media, () => media.naturalWidth > 0, controller.signal, segment.asset.name, pauseWhenHidden);
       reader.ready = true;
       return;
     }
-    await waitForExportMedia(media, () => media.readyState >= 1, controller.signal, segment.asset.name);
+    await waitForExportMedia(media, () => media.readyState >= 1, controller.signal, segment.asset.name, pauseWhenHidden);
     media.playbackRate = clipRate(segment.clip);
     if (Math.abs(media.currentTime - offset) > 0.0001) media.currentTime = Math.max(0, offset);
-    await waitForExportMedia(media, () => media.readyState >= 2 && !media.seeking, controller.signal, segment.asset.name);
+    await waitForExportMedia(media, () => media.readyState >= 2 && !media.seeking, controller.signal, segment.asset.name, pauseWhenHidden);
     reader.ready = true;
   })().catch(error => { if (!reader.disposed) reader.error = error; });
 
@@ -68,7 +79,7 @@ function createExportReader(segment, mix, signal) {
     if (still) return;
     const target = Math.max(0, Math.min(time, Math.max(0, media.duration - 0.00001)));
     if (Math.abs(media.currentTime - target) > 0.000001) media.currentTime = target;
-    await waitForExportMedia(media, () => media.readyState >= 2 && !media.seeking, controller.signal, segment.asset.name);
+    await waitForExportMedia(media, () => media.readyState >= 2 && !media.seeking, controller.signal, segment.asset.name, pauseWhenHidden);
   };
 
   reader.play = () => {
@@ -91,13 +102,13 @@ function createExportReader(segment, mix, signal) {
   return reader;
 }
 
-function exportSequence(segments, mix, signal) {
+function exportSequence(segments, mix, signal, pauseWhenHidden = false) {
   let index = 0;
   const readers = new Map();
   function readerAt(position) {
     const segment = segments[position];
     if (!segment) return null;
-    if (!readers.has(position)) readers.set(position, createExportReader(segment, mix, signal));
+    if (!readers.has(position)) readers.set(position, createExportReader(segment, mix, signal, pauseWhenHidden));
     return readers.get(position);
   }
   function advance(time) {
