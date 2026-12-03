@@ -10,7 +10,7 @@ function hasFrameEncoder() {
 function canUseWebCodecs(width, height, frameRate, extension, audio) {
   frameRate = standardFrameRate(frameRate);
   if (!hasFrameEncoder() || (audio && (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function' ||
-      typeof AudioWorkletNode !== 'function' || !mp3AudioContext()))) return Promise.resolve(null);
+      (!offlineExportAudioContext() && !canCaptureExportAudio())))) return Promise.resolve(null);
   const key = [width, height, frameRate, extension, audio].join(':');
   if (!frameExportSupport.has(key)) {
     frameExportSupport.set(key, findFrameConfig(width, height, frameRate, extension, audio));
@@ -80,27 +80,57 @@ function createFrameMuxer(extension, config) {
   return { muxer, target };
 }
 
-async function encodeFrameAudio(plan, controller, config, onProgress) {
+async function encodeFrameAudio(plan, controller, config, onProgress, visibility) {
   const { signal } = controller;
+  let mix, offlineError;
+  try {
+    mix = await renderOfflineExportAudio(plan, frameAudioRate, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    offlineError = error;
+  }
+  if (!mix && !canCaptureExportAudio()) {
+    throw new Error('No se pudo mezclar el audio sin conexión al reloj de reproducción.', { cause: offlineError });
+  }
   const packets = [];
   const encoder = new AudioEncoder({
     output(chunk, metadata) { packets.push({ chunk, metadata }); },
     error(error) { controller.abort(error); },
   });
   let position = 0;
+  const encode = (left, right) => {
+    signal.throwIfAborted();
+    const data = new Float32Array(left.length + right.length);
+    data.set(left);
+    data.set(right, left.length);
+    const audio = new AudioData({ format: 'f32-planar', sampleRate: frameAudioRate, numberOfChannels: 2,
+      numberOfFrames: left.length, timestamp: Math.round(position * 1e6 / frameAudioRate), data });
+    try { encoder.encode(audio); }
+    finally { audio.close(); }
+    position += left.length;
+  };
   try {
     encoder.configure(config);
-    await captureExportPcm(plan, controller, time => onProgress({ time, audio: true }), frameAudioRate, (left, right) => {
-      signal.throwIfAborted();
-      const data = new Float32Array(left.length + right.length);
-      data.set(left);
-      data.set(right, left.length);
-      const audio = new AudioData({ format: 'f32-planar', sampleRate: frameAudioRate, numberOfChannels: 2,
-        numberOfFrames: left.length, timestamp: Math.round(position * 1e6 / frameAudioRate), data });
-      try { encoder.encode(audio); }
-      finally { audio.close(); }
-      position += left.length;
-    });
+    if (mix) {
+      const left = mix.getChannelData(0), right = mix.getChannelData(1);
+      const limit = sample => Math.max(-1, Math.min(1, sample));
+      for (let first = 0; first < mix.length; first += 4096) {
+        await waitForVideoQueue(encoder, signal);
+        await visibility.wait(signal);
+        const end = Math.min(first + 4096, mix.length);
+        encode(left.subarray(first, end).map(limit), right.subarray(first, end).map(limit));
+        onProgress({ time: Math.min(plan.length, end / frameAudioRate), audio: true });
+      }
+    } else {
+      await visibility.wait(signal);
+      visibility.setRealtime(true);
+      try {
+        onProgress({ time: 0, audio: true, realtime: true });
+        await captureExportPcm(plan, controller, time => onProgress({ time, audio: true, realtime: true }), frameAudioRate, encode);
+      } finally {
+        visibility.setRealtime(false);
+      }
+    }
     await encoder.flush();
     signal.throwIfAborted();
     // Se guardan los paquetes comprimidos para intercalarlos con el vídeo en WebM.
@@ -110,13 +140,13 @@ async function encodeFrameAudio(plan, controller, config, onProgress) {
   }
 }
 
-async function renderExportFrames(plan, format, canvas, controller, onProgress, settings, config) {
+async function renderExportFrames(plan, format, canvas, controller, onProgress, settings, config, visibility) {
   const { signal } = controller;
   const { muxer, target } = createFrameMuxer(format.extension, config);
-  const video = plan.visual.map(segments => exportSequence(segments, null, signal));
+  const video = plan.visual.map(segments => exportSequence(segments, null, signal, true));
   let encoder;
   try {
-    const audio = config.audio ? await encodeFrameAudio(plan, controller, config.audio, onProgress) : [];
+    const audio = config.audio ? await encodeFrameAudio(plan, controller, config.audio, onProgress, visibility) : [];
     const { width, height, framerate } = config.video;
     Object.assign(canvas, { width, height });
     const context = canvas.getContext('2d', { alpha: false });
@@ -138,10 +168,12 @@ async function renderExportFrames(plan, format, canvas, controller, onProgress, 
     encoder.configure(config.video);
     const total = Math.max(1, Math.ceil(plan.length * framerate - epsilon));
     for (let index = 0; index < total; index++) {
+      await visibility.wait(signal);
       await waitForVideoQueue(encoder, signal);
+      await visibility.wait(signal);
       const time = index / framerate;
       const layers = await Promise.all(video.map(sequence => sequence.atFrame(time)));
-      signal.throwIfAborted();
+      await visibility.wait(signal);
       drawExportFrame(context, canvas, layers, settings.fit, time, framerate);
       const timestamp = Math.round(index * 1e6 / framerate);
       const next = Math.round((index + 1) * 1e6 / framerate);
@@ -150,6 +182,7 @@ async function renderExportFrames(plan, format, canvas, controller, onProgress, 
       finally { image.close(); }
       if (index % 8 === 0 || index + 1 === total) onProgress({ frame: index + 1, total });
     }
+    await visibility.wait(signal);
     await encoder.flush();
     signal.throwIfAborted();
     addAudioThrough(Infinity);

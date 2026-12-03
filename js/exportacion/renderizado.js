@@ -263,7 +263,7 @@ function updateExportSummary() {
         try { withAudio = Boolean(buildExportPlan(true).audio.length); } catch { /* Se informa al exportar. */ }
         const config = await canUseWebCodecs(dimensions.width, dimensions.height, settings.frameRate, extension, withAudio);
         if (!exportDialog.open || exportController || $('exportFormat').value !== extension) return;
-        $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma. La mezcla de audio, si existe, se realiza en tiempo real.' :
+        $('exportVisibilityHint').textContent = config ? 'Modo fotograma a fotograma. Si cambias de pestaña, la exportación se pausa cuando puede reanudarse.' :
           format?.type ? 'Modo en tiempo real. Mantén la pestaña visible hasta terminar.' : 'No hay un codificador disponible para este formato y tamaño.';
         $('startExport').disabled = !config && !format?.type;
       };
@@ -292,6 +292,64 @@ function openExportDialog() {
   drawCurrentExportSample();
 }
 
+function watchExportVisibility(controller, statusElement = exportStatus) {
+  const { signal } = controller;
+  const paused = 'Pausado. Vuelve a esta pestaña para continuar.';
+  let lock, requesting = false, disposed = false, realtime = false, status;
+
+  async function keepScreenOn() {
+    if (disposed || signal.aborted || document.hidden || !navigator.wakeLock || requesting || (lock && !lock.released)) return;
+    requesting = true;
+    try {
+      const acquired = await navigator.wakeLock.request('screen');
+      if (disposed || signal.aborted || document.hidden) await acquired.release();
+      else lock = acquired;
+    } catch { /* La exportación sigue si el navegador no concede el bloqueo. */ }
+    finally { requesting = false; }
+  }
+
+  function onVisibility() {
+    if (signal.aborted) return;
+    if (document.hidden && realtime) {
+      controller.abort(new Error('La fase en tiempo real se interrumpió al ocultar la pestaña. Puedes iniciar la exportación de nuevo.'));
+    } else if (document.hidden && statusElement.textContent !== paused) {
+      status = statusElement.textContent;
+      statusElement.textContent = paused;
+    } else if (!document.hidden) {
+      if (statusElement.textContent === paused) statusElement.textContent = status ?? 'Preparando los clips…';
+      void keepScreenOn();
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility);
+  onVisibility();
+  return {
+    setRealtime(value) { realtime = value; onVisibility(); },
+    wait(waitSignal = signal) {
+      waitSignal.throwIfAborted();
+      if (!document.hidden) return;
+      onVisibility();
+      waitSignal.throwIfAborted();
+      return new Promise((resolve, reject) => {
+        function settle() {
+          if (!waitSignal.aborted && document.hidden) return;
+          document.removeEventListener('visibilitychange', settle);
+          waitSignal.removeEventListener('abort', settle);
+          if (waitSignal.aborted) reject(waitSignal.reason);
+          else resolve();
+        }
+        document.addEventListener('visibilitychange', settle);
+        waitSignal.addEventListener('abort', settle, { once: true });
+        settle();
+      });
+    },
+    dispose() {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (lock && !lock.released) void lock.release().catch(() => {});
+    },
+  };
+}
+
 async function startExport() {
   if (exportController) return;
   cancelExportSample();
@@ -315,10 +373,7 @@ async function startExport() {
   exportProgress.value = 0;
   exportStatus.textContent = 'Preparando los clips…';
   let frameConfig;
-  const onVisibility = () => {
-    if (!nativeMp4 && (!frameConfig || plan.audio.length) && document.hidden) controller.abort(new Error('Renderizado interrumpido al ocultar la pestaña. Puedes iniciarlo de nuevo.'));
-  };
-  document.addEventListener('visibilitychange', onVisibility);
+  const visibility = nativeMp4 ? null : watchExportVisibility(controller);
   try {
     window.setAndroidExportScreenOn?.(true);
     if (!audioOnly && !nativeMp4) {
@@ -334,6 +389,7 @@ async function startExport() {
     };
     for (const segment of nativeMp4 ? [] : plan.audio.flat()) {
       if (!segment.analyze) continue;
+      await visibility.wait();
       exportStatus.textContent = 'Preparando audio de «' + segment.asset.name + '»…';
       segment.analysis = await analyzeClipAudio(segment.clip, segment.asset, segment, controller.signal);
     }
@@ -347,24 +403,31 @@ async function startExport() {
       return;
     }
     let blob, extension, recordedType = '';
+    await visibility.wait();
     if (audioOnly) {
+      visibility.setRealtime(true);
       blob = await renderMp3(plan, controller, onProgress);
+      visibility.setRealtime(false);
       extension = 'mp3';
     } else if (frameConfig) {
       extension = format.extension;
+      if (frameConfig.audio) exportStatus.textContent = 'Preparando la mezcla de audio…';
       blob = await renderExportFrames(plan, format, exportCanvas, controller, step => {
         if (step.audio) {
           exportProgress.value = step.time / plan.length * 0.5;
-          exportStatus.textContent = 'Mezclando audio · ' + Math.floor(step.time / plan.length * 100) + ' %';
+          exportStatus.textContent = (step.realtime ? 'Mezclando audio en tiempo real · Mantén la pestaña visible · ' :
+            'Mezclando audio · ') + Math.floor(step.time / plan.length * 100) + ' %';
         } else {
           showExportDimensions(exportCanvas);
           const start = plan.audio.length ? 0.5 : 0;
           exportProgress.value = start + step.frame / step.total * (1 - start);
           exportStatus.textContent = 'Fotograma ' + step.frame + ' de ' + step.total;
         }
-      }, settings, frameConfig);
+      }, settings, frameConfig, visibility);
     } else {
+      visibility.setRealtime(true);
       const recording = await renderExport(plan, format, exportCanvas, controller, onProgress, settings);
+      visibility.setRealtime(false);
       recordedType = recording.type;
       extension = /^video\/mp4/i.test(recording.type) ? 'mp4' : /^video\/webm/i.test(recording.type) ? 'webm' : format.extension;
       exportStatus.textContent = 'Preparando el índice de reproducción…';
@@ -391,7 +454,7 @@ async function startExport() {
     exportStatus.textContent = error.name === 'AbortError' ? 'Renderizado cancelado.' : 'No se completó el renderizado. ' + exportErrorMessage(error);
   } finally {
     window.setAndroidExportScreenOn?.(false);
-    document.removeEventListener('visibilitychange', onVisibility);
+    visibility?.dispose();
     exportController = null;
     setExportOptionsDisabled(false);
     $('closeExport').textContent = 'Cerrar';
