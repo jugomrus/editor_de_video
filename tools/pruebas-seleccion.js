@@ -205,6 +205,69 @@ async function runAreaSelectionTests(editor, test) {
       assert(clip().length === 1 && clean(), 'El tirador acorta el clip medio segundo.');
       get('snapClips').checked = true;
     });
+
+    const touch = (target, phase, position) => pointer(target, phase, position, {
+      pointerType: 'touch', isPrimary: true,
+    });
+    const touchTarget = id => {
+      const target = button(id);
+      target.setPointerCapture = () => {};
+      return target;
+    };
+    const waitForHold = () => new Promise(resolve => setTimeout(resolve, 550));
+    const hold = async (target, position) => {
+      touch(target, 'down', position);
+      await waitForHold();
+      touch(target, 'up', position);
+    };
+
+    await test('En móvil, un toque elige solo el clip tocado', async () => {
+      await fixture();
+      select('extra');
+      const target = touchTarget('otro'), position = point(1, 3.75);
+      touch(target, 'down', position);
+      touch(target, 'up', position);
+      click(target, position);
+      assert(ids() === 'otro' && time() === 3, 'El toque sustituye la selección y sitúa el cursor en el clip.');
+    });
+
+    await test('La pulsación larga añade y quita clips sin mover el cursor', async () => {
+      const target = touchTarget('extra'), position = point(1, 7.5);
+      await hold(target, position);
+      assert(ids() === 'extra,otro' && time() === 3, 'La pulsación añade el clip y mantiene el cursor.');
+      assert(!click(target, position) && ids() === 'extra,otro', 'Se consume el clic posterior a la pulsación larga.');
+      assert(!get('selectionChip').hidden && get('selectionChipText').textContent === '2 seleccionados', 'Se muestra el contador.');
+      assert(['remove', 'cut', 'copy'].every(id => get(id).textContent.endsWith('2 clips')), 'Las acciones indican cuántos clips afectan.');
+      assert(!get('toolsSelectionNote').hidden && get('adjustClipColor').disabled &&
+        get('adjustClipColor').title === 'Selecciona un solo clip', 'Herramientas explica la selección múltiple.');
+      await hold(target, position);
+      assert(!click(target, position) && ids() === 'otro' && time() === 3, 'Repetir el gesto quita el clip sin alterar el cursor.');
+      assert(get('selectionChip').hidden && get('toolsSelectionNote').hidden && get('copy').textContent === 'Copiar', 'Se restaura la interfaz de un solo clip.');
+      await hold(target, position);
+      get('clearSelectionChip').click();
+      assert(ids() === '' && get('selectionChip').hidden && time() === 3, 'El aspa deselecciona todo y conserva el cursor.');
+    });
+
+    await test('Cancelar el toque o arrastrar lo suficiente impide la pulsación larga', async () => {
+      select('extra');
+      const target = touchTarget('otro'), start = point(1, 3.75), end = point(1, 4.75);
+      touch(target, 'down', start);
+      touch(target, 'cancel', start);
+      await waitForHold();
+      assert(ids() === 'extra', 'La cancelación conserva la selección.');
+      get('snapClips').checked = false;
+      try {
+        touch(target, 'down', start);
+        touch(target, 'move', end);
+        await waitForHold();
+        assert(board.classList.contains('dragging') && ids() === 'otro', 'El movimiento inicia el arrastre y cancela el temporizador.');
+        touch(target, 'up', end);
+        assert(editor.projectContents().clips.find(clip => clip.id === 'otro').start === 4, 'Al soltar se aplica el desplazamiento del clip.');
+      } finally {
+        editor.cancelClipDrag();
+        get('snapClips').checked = true;
+      }
+    });
   } finally {
     iframe.hidden = true;
     if (previousStyle === null) iframe.removeAttribute('style');

@@ -32,6 +32,7 @@
 <script defer src="js/edicion/linea-de-tiempo.js"></script>
 <script defer src="js/edicion/seleccion-por-area.js"></script>
 <script defer src="js/edicion/gestos-de-linea-de-tiempo.js"></script>
+<script defer src="js/edicion/seleccion-tactil.js"></script>
 <script defer src="js/edicion/herramientas.js"></script>
 <script defer src="js/edicion/quitar-efectos.js"></script>
 <script defer src="js/edicion/tiempo-de-clip.js"></script>
@@ -129,6 +130,7 @@
         <button type="button" id="tab-tracks" aria-controls="tool-tracks" aria-expanded="false">Pistas y vista</button>
       </nav>
     <div id="editorTools" class="effectsPalette">
+      <p id="toolsSelectionNote" class="hint" hidden></p>
       <section id="tool-montage" class="toolBody" popover="manual" aria-labelledby="tab-montage">
         <div class="actions">
           <button id="toolsSplit" type="button" title="Dividir en la posición del cursor (S)">Dividir</button>
@@ -303,9 +305,13 @@
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
       <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="addMarker" title="Añadir marcador (M)">＋ Marcador</button><label class="timelineMagnet" title="Ajusta clips al cursor, bordes y marcadores"><input id="snapClips" type="checkbox" checked> Imán</label><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
+      <div id="selectionChip" class="selectionChip" hidden>
+        <span id="selectionChipText" role="status"></span>
+        <button type="button" id="clearSelectionChip" aria-label="Deseleccionar todo">✕</button>
+      </div>
     </div>
     <div id="scroller" tabindex="-1" role="region" aria-label="Pistas y clips"><div id="board"></div></div>
-    <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. Ctrl, ⌘ o Mayús + clic para seleccionar varios.</small></div>
+    <div class="timelineFoot"><small id="selectionCount"></small><small>Aplica efectos desde Herramientas o pulsa + en un corte. Arrastra los extremos para recortar. <span class="timelineMouseHelp">Ctrl, ⌘ o Mayús + clic para seleccionar varios.</span><span class="timelineTouchHelp">Toca un clip para seleccionarlo, mantenlo pulsado para añadirlo o quitarlo de la selección y toca un hueco para deseleccionar.</span></small></div>
   </section>
   <p id="status" class="hint" role="status"></p>
   <input id="mediaRelinkInput" type="file" accept="audio/*,image/*,video/*" multiple hidden>

@@ -2,6 +2,12 @@
 
 function updateSelection() {
   const count = state.selection.size;
+  $('selectionChip').hidden = count < 2;
+  const chipText = count > 1 ? count + ' seleccionados' : '';
+  if ($('selectionChipText').textContent !== chipText) $('selectionChipText').textContent = chipText;
+  $('remove').textContent = count > 1 ? 'Eliminar ' + count + ' clips' : 'Eliminar clips';
+  $('cut').textContent = count > 1 ? 'Cortar ' + count + ' clips' : 'Cortar';
+  $('copy').textContent = count > 1 ? 'Copiar ' + count + ' clips' : 'Copiar';
   $('selectionCount').textContent = count + (count === 1 ? ' clip seleccionado' : ' clips seleccionados') + ' · ' + state.tracks.length + (state.tracks.length === 1 ? ' pista' : ' pistas');
   for (const button of $('board').querySelectorAll('.clip')) button.setAttribute('aria-pressed', state.selection.has(button.dataset.clip));
   $('selectAll').disabled = !state.clips.length;
@@ -30,7 +36,7 @@ function updateSelection() {
   updateAudioEnhancementControls();
   updateCompositionGeometry();
 }
-function chooseClip(clip, multiple) {
+function chooseClip(clip, multiple, { keepPlayhead = false } = {}) {
   if (!multiple) state.selection.clear();
   const deselect = multiple && state.selection.has(clip.id);
   for (const key of clipSelection([clip])) {
@@ -38,7 +44,7 @@ function chooseClip(clip, multiple) {
     else state.selection.add(key);
   }
   state.active = clip.track;
-  seek(clip.start);
+  if (!keepPlayhead) seek(clip.start, false);
   updateSelection();
   updateTrackLabels();
   renderLibrary();

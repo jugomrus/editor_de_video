@@ -53,12 +53,19 @@ addEventListener('resize', placeTool);
 addEventListener('scroll', placeTool);
 
 function updateToolsContext(clips) {
+  const note = $('toolsSelectionNote');
+  note.hidden = clips.length < 2;
+  if (!note.hidden) note.textContent = 'Las acciones de grupo se aplicarán a ' + clips.length + ' clips';
   const visual = visualMediaClip(clips);
   $('adjustClipColor').disabled = $('cropClipImage').disabled = $('blurClipZone').disabled = busy || !visual;
   $('duckMusic').disabled = busy || !selectedMusicClip(clips);
   const text = clips.filter(clip => clip.text);
   $('editText').disabled = text.length !== 1 || clips.length !== 1 || busy;
   $('editShapeFromTools').disabled = busy || clips.length !== 1 || !clips[0].shape;
+  for (const id of ['adjustClipColor', 'cropClipImage', 'blurClipZone', 'duckMusic', 'editText', 'editShapeFromTools']) {
+    if (clips.length > 1 && $(id).disabled) $(id).title = 'Selecciona un solo clip';
+    else $(id).removeAttribute('title');
+  }
   $('openRemoveEffects').disabled = $('editTimelineEffects').disabled = busy || !effectsOnClips(clips).length;
 }
 

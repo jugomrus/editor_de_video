@@ -1,8 +1,10 @@
 'use strict';
 
+const clipDragThreshold = 5;
+
 let activeClipDrag;
 
-function cancelClipDrag() { activeClipDrag?.(); }
+function cancelClipDrag(options) { activeClipDrag?.(options); }
 
 function scrollsTimeline(event, scroller) {
   return event.pointerType === 'touch' && scroller.classList.contains('androidTimelinePan');
@@ -215,7 +217,7 @@ function bindClipDrag(button, clip) {
   const board = $('board'), scroller = $('scroller');
   let drag, ignoreClick = false;
 
-  function stopDrag() {
+  function stopDrag({ keepCapture = false } = {}) {
     if (!drag) return;
     const current = drag;
     drag = null;
@@ -224,7 +226,7 @@ function bindClipDrag(button, clip) {
     current.ghosts?.forEach(ghost => ghost.remove());
     board.classList.remove('dragging');
     $('snapGuide').hidden = true;
-    if (button.hasPointerCapture(current.id)) button.releasePointerCapture(current.id);
+    if (!keepCapture && button.hasPointerCapture(current.id)) button.releasePointerCapture(current.id);
   }
 
   function preview() {
@@ -292,7 +294,7 @@ function bindClipDrag(button, clip) {
     drag.x = event.clientX;
     drag.y = event.clientY;
     if (!drag.ghosts) {
-      if (Math.hypot(drag.x - drag.originX, drag.y - drag.originY) < 5) return;
+      if (Math.hypot(drag.x - drag.originX, drag.y - drag.originY) < clipDragThreshold) return;
       ignoreClick = true;
       pause();
       if (!state.selection.has(clip.id)) state.selection = clipSelection([clip]);
