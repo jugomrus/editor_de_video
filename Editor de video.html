@@ -6,6 +6,7 @@
 <title>Editor de vídeo local</title>
 <link rel="stylesheet" href="css/estilos.css">
 <link rel="stylesheet" href="css/dialogos.css"><link rel="stylesheet" href="css/accesibilidad.css">
+<link rel="stylesheet" href="css/movil.css">
 <script defer src="js/edicion/editor.js"></script>
 <script defer src="js/edicion/controles-de-dialogo.js"></script>
 <script defer src="fuentes/catalogo.js"></script>
@@ -64,6 +65,7 @@
 <script defer src="js/proyecto/kit-de-marca.js"></script>
 <script defer src="js/proyecto/proyecto-empaquetado.js"></script>
 <script defer src="js/edicion/accesibilidad.js"></script>
+<script defer src="js/edicion/modo-movil.js"></script>
 <script defer src="js/proyecto/proyecto.js"></script>
 <script defer src="js/proyecto/excel/xlsx.full.min.js"></script>
 <script defer src="js/proyecto/archivo-zip.js"></script>
@@ -264,7 +266,7 @@
       </section>
     </div>
   <div class="work">
-    <section class="panel" aria-labelledby="libraryTitle">
+    <section class="panel" id="libraryPanel" aria-labelledby="libraryTitle">
       <div class="panelhead"><h2 id="libraryTitle">Biblioteca <small id="assetCount"></small></h2><div class="actions"><button id="linkMediaFolder" type="button">Vincular carpeta</button><button id="linkMediaFiles" type="button">Vincular archivos</button><button id="importSubtitles" type="button">Importar subtítulos</button><button type="button" id="recordMedia">Grabar…</button><button class="primary" id="import">＋ Importar archivos</button></div></div>
       <label class="librarySearch">Buscar medios <input id="searchLibrary" type="search" placeholder="Nombre del archivo"></label><div id="library" aria-label="Archivos del proyecto"></div>
     </section>
