@@ -26,7 +26,7 @@
 .modoMovil #previewPanel .panelhead .actions{flex-wrap:nowrap;gap:4px;margin-left:auto}
 .modoMovil #previewPanel .panelhead button{padding:.3rem .55rem;font-size:13px;white-space:nowrap}
 .modoMovil #previewMode,.modoMovil .mixLevel,.modoMovil #previewFrameNumber{display:none}
-.modoMovil .stage{--stage-height:calc(38dvh - 84px)}
+.modoMovil .stage{--stage-height:calc(var(--alto-vista,38dvh) - 84px)}
 .modoMovil .previewExpanded .stage{--stage-height:calc(60dvh - 84px)}
 .modoMovil .transport{flex-wrap:nowrap;gap:6px;padding:4px 6px}
 .modoMovil .transport button{padding:.35rem .6rem;white-space:nowrap}
@@ -109,8 +109,8 @@
 .modoMovil .trackLabel button::before{content:attr(data-abrev);font-size:13px;font-weight:700}
 .modoMovil .trackLabel select{position:absolute;inset:0;z-index:1;width:100%;height:100%;opacity:0;cursor:pointer}
 .modoMovil .trackLabel:has(select:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
-.modoMovil .row:nth-child(2) .lane:not(.audio){height:64px}
-.modoMovil .row:nth-child(2) .lane:not(.audio) :is(.clip,.trimLayer){top:5px;height:53px}
+.modoMovil .lane:is(.pistaPrincipal,.pistaAmpliada){height:64px}
+.modoMovil .lane:is(.pistaPrincipal,.pistaAmpliada) :is(.clip,.trimLayer,.volumeLayer){top:5px;height:53px}
 .modoMovil .playheadThumb{width:28px;height:28px}
 .modoMovil .playheadThumb::before{inset:4px 3px 0}
 .modoMovil .trimLayer:not(.clipElegido){display:none}
@@ -135,6 +135,24 @@
 .modoMovil .botonEditarClips{min-width:58px;min-height:40px;padding:0 .6rem;font-size:13px;font-weight:700}
 .modoMovil .botonEditarClips[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#132719}
 
+/* Pulido (js/edicion/pulido-movil.js y miniaturas-linea.js) */
+/* Pistas secundarias plegadas como barras finas; la activa se amplía */
+.modoMovil .lane.pistaPlegada{height:36px}
+.modoMovil .lane.pistaPlegada :is(.clip,.trimLayer,.volumeLayer){top:3px;height:29px}
+.modoMovil .lane.pistaPlegada .clip b{font-size:11px}
+.modoMovil .lane.pistaPlegada :is(.clip small,.volumeLayer,.audioFadeMarker,.transitionMarker,.cameraKeyMarker){display:none}
+/* Miniaturas de la pista principal */
+.miniaturasClip{position:absolute;top:0;height:100%;z-index:0;pointer-events:none}
+.modoMovil .pistaPrincipal .clip:has(.miniaturasClip:not([hidden])){align-content:start;padding-top:3px}
+.modoMovil .pistaPrincipal .clip:has(.miniaturasClip:not([hidden])) b{justify-self:start;max-width:100%;padding:0 4px;border-radius:3px;background:#000a}
+.modoMovil .pistaPrincipal .clip:has(.miniaturasClip:not([hidden])) small{display:none}
+.modoMovil .pistaPrincipal .clip[aria-pressed=true]:has(.miniaturasClip){box-shadow:inset 0 0 0 1px var(--accent)}
+/* Separador arrastrable entre la vista previa y la línea de tiempo */
+.modoMovil .separadorVista{flex:none;position:relative;z-index:3;height:24px;margin:-7px 0;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:row-resize}
+.modoMovil .asaSeparador{width:44px;height:5px;border-radius:3px;background:var(--line);pointer-events:none}
+.modoMovil .separadorVista:is(:hover,:focus-visible,.arrastrando) .asaSeparador{background:var(--accent)}
+.modoMovil .separadorVista:focus-visible{outline:2px solid var(--accent);outline-offset:-4px}
+
 /* Horizontal: vista previa a la izquierda y línea de tiempo a la derecha */
 @media (orientation:landscape) and (max-height:520px){
   .modoMovil{--alto-barra:58px}
@@ -154,4 +172,5 @@
   .modoMovil.barraClip .toolTabs button.botonMasBarra{flex:1 1 0}
   .modoMovil .toolBody{left:auto!important;width:60%;max-height:calc(100dvh - var(--alto-barra) - 36px)}
   .modoMovil .transport{flex-wrap:wrap;row-gap:2px}
+  .modoMovil .separadorVista{display:none}
 }

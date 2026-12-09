@@ -185,6 +185,8 @@ async function runMobileTests(editor, test) {
 
     await runContextBarTests({ editor, test, get, board, scroller, frames, structure, desktopBar, openFixture });
     await openFixture();
+    await runMobilePolishTests({ editor, test, get, board, scroller, frames, openFixture });
+    await openFixture();
 
     await test('Móvil: el tiempo bajo el cursor central coincide con el reloj', async () => {
       editor.fijarZoomLineaDeTiempo(30);

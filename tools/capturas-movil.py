@@ -10,7 +10,10 @@ import functools
 import http.server
 import json
 import pathlib
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 
 from playwright.async_api import async_playwright
@@ -79,6 +82,42 @@ HOJA = """() => {
 }"""
 
 
+def video_de_prueba():
+    """Vídeo real de 20 s (patrón de prueba con contador) para las miniaturas; None sin ffmpeg."""
+    if not shutil.which('ffmpeg'):
+        return None
+    ruta = pathlib.Path(tempfile.mkdtemp()) / 'patron.mp4'
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=20:size=640x360:rate=30',
+                    '-pix_fmt', 'yuv420p', str(ruta)], check=True)
+    return ruta
+
+
+async def capturar_miniaturas(pagina, salida, nombre, video):
+    """Importa el vídeo real, lo coloca al final de la pista principal y captura sus miniaturas."""
+    await pagina.set_input_files('#mediaInput', str(video))
+    for _ in range(100):
+        if await pagina.evaluate("!busy && state.assets.some(a => a.name === 'patron.mp4' && a.url)"):
+            break
+        await pagina.wait_for_timeout(200)
+    datos = await pagina.evaluate("""async () => {
+      document.querySelectorAll('dialog[open]').forEach(d => d.close());
+      const medio = state.assets.find(a => a.name === 'patron.mp4');
+      if (!medio) return null;
+      insertClip(medio.id, 0, 46);
+      document.getElementById('clear').click();
+      seek(52);
+      await new Promise(r => setTimeout(r, 2500));
+      const tiempos = [];
+      for (let i = 0; i < 10; i++) {
+        const t0 = performance.now(); renderTimeline(); await Promise.resolve(); tiempos.push(performance.now() - t0);
+      }
+      const lienzos = [...document.querySelectorAll('canvas.miniaturasClip:not([hidden])')];
+      return { lienzos: lienzos.length, renderTimelineMs: Math.round(Math.max(...tiempos) * 100) / 100 };
+    }""")
+    await pagina.screenshot(path=str(salida / (nombre + '-miniaturas.png')))
+    return datos
+
+
 def servidor():
     class Silencioso(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -89,7 +128,7 @@ def servidor():
     return httpd
 
 
-async def capturar(navegador, base, salida, nombre, viewport, tactil):
+async def capturar(navegador, base, salida, nombre, viewport, tactil, video=None):
     contexto = await navegador.new_context(viewport=viewport, has_touch=tactil, is_mobile=tactil,
                                            device_scale_factor=1, locale='es-ES', reduced_motion='reduce')
     pagina = await contexto.new_page()
@@ -143,6 +182,8 @@ async def capturar(navegador, base, salida, nombre, viewport, tactil):
             await pagina.keyboard.press('Escape')
             await pagina.mouse.click(5, 5)
             await pagina.wait_for_timeout(100)
+        if video:
+            medidas['miniaturas'] = await capturar_miniaturas(pagina, salida, nombre, video)
     medidas['errores'] = errores
     await contexto.close()
     return medidas
@@ -153,11 +194,12 @@ async def principal(salida):
     httpd = servidor()
     base = 'http://127.0.0.1:%d' % httpd.server_address[1]
     resultado = {}
+    video = video_de_prueba()
     try:
         async with async_playwright() as p:
             navegador = await p.chromium.launch()
             for nombre, viewport, tactil in VISTAS:
-                resultado[nombre] = await capturar(navegador, base, salida, nombre, viewport, tactil)
+                resultado[nombre] = await capturar(navegador, base, salida, nombre, viewport, tactil, video)
             await navegador.close()
     finally:
         httpd.shutdown()
