@@ -170,6 +170,7 @@ function renderTimeline() {
   board.append(playhead, snapGuide);
   bindPlayheadDrag(ruler, thumb, playhead, end, scale);
   scroller.scrollLeft = savedScroll;
+  globalThis.alinearCursorCentrado?.();
   updateTrackLabels();
   updateSelection();
 }

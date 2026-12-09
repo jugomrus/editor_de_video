@@ -57,7 +57,7 @@ function duplicateSelection() {
 
 function zoomTimelineBy(amount) {
   const control = $('zoom');
-  control.value = state.zoom * amount;
+  control.value = deslizadorDesdeZoom(state.zoom * amount);
   control.dispatchEvent(new Event('input'));
 }
 

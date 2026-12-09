@@ -6,8 +6,16 @@ let activeClipDrag;
 
 function cancelClipDrag(options) { activeClipDrag?.(options); }
 
+// Modo desplazar (clase común timelinePan; androidTimelinePan se mantiene por compatibilidad):
+// un dedo sobre clips o regla desplaza la línea de tiempo en vez de arrastrar.
 function scrollsTimeline(event, scroller) {
-  return event.pointerType === 'touch' && scroller.classList.contains('androidTimelinePan');
+  return event.pointerType === 'touch' &&
+    (scroller.classList.contains('timelinePan') || scroller.classList.contains('androidTimelinePan'));
+}
+
+// En el modo móvil el cursor queda fijo en el centro y se mueve desplazando la línea de tiempo.
+function cursorCentradoActivo() {
+  return document.body.classList.contains('modoMovil');
 }
 
 function bindPlayheadDrag(ruler, thumb, line, limit, scale) {
@@ -44,7 +52,7 @@ function bindPlayheadDrag(ruler, thumb, line, limit, scale) {
 
   for (const target of [ruler, line]) {
     target.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || drag) return;
+      if (event.button !== 0 || drag || cursorCentradoActivo()) return;
       const onHandle = target === line || event.target === thumb;
       if (!onHandle && scrollsTimeline(event, scroller)) return;
       event.preventDefault();
@@ -247,7 +255,7 @@ function bindClipDrag(button, clip) {
     drag.proposed = track === null ? null : clips;
     const guide = $('snapGuide');
     guide.hidden = snapTime === undefined;
-    if (!guide.hidden) guide.style.left = 'calc(var(--label) + ' + (snapTime * state.zoom) + 'px)';
+    if (!guide.hidden) guide.style.left = 'calc(var(--label) + var(--relleno-cursor, 0px) + ' + (snapTime * state.zoom) + 'px)';
     clips.forEach((item, i) => {
       const ghost = drag.ghosts[i];
       const target = drag.lanes[item.track];
@@ -278,7 +286,9 @@ function bindClipDrag(button, clip) {
   }
 
   button.addEventListener('click', event => {
-    if (!ignoreClick || event.detail === 0) chooseClip(clip, event.ctrlKey || event.metaKey || event.shiftKey);
+    if (!ignoreClick || event.detail === 0) {
+      chooseClip(clip, event.ctrlKey || event.metaKey || event.shiftKey, { keepPlayhead: cursorCentradoActivo() });
+    }
     ignoreClick = false;
   });
   button.addEventListener('pointerdown', event => {

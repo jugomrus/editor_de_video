@@ -66,6 +66,7 @@
 <script defer src="js/proyecto/proyecto-empaquetado.js"></script>
 <script defer src="js/edicion/accesibilidad.js"></script>
 <script defer src="js/edicion/modo-movil.js"></script>
+<script defer src="js/edicion/gestos-tactiles.js"></script>
 <script defer src="js/proyecto/proyecto.js"></script>
 <script defer src="js/proyecto/excel/xlsx.full.min.js"></script>
 <script defer src="js/proyecto/archivo-zip.js"></script>
@@ -306,7 +307,7 @@
     <div class="bar">
       <button type="button" id="undo" title="Deshacer (Ctrl+Z o ⌘Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>↶ Deshacer</button>
       <button type="button" id="redo" title="Rehacer (Ctrl+Y, Ctrl+Mayús+Z o ⌘⇧Z)" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" disabled>↷ Rehacer</button>
-      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="addMarker" title="Añadir marcador (M)">＋ Marcador</button><label class="timelineMagnet" title="Ajusta clips al cursor, bordes y marcadores"><input id="snapClips" type="checkbox" checked> Imán</label><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0.005" max="120" step="any" value="36" aria-label="Zoom de la línea de tiempo"></label>
+      <button id="split" title="Dividir en la posición del cursor (S)">Dividir</button><button type="button" id="editTimelineEffects" disabled>Efectos aplicados…</button><button type="button" id="shortcutHelp" aria-keyshortcuts="?" title="Hoja de atajos (?)">Atajos</button><button type="button" id="addMarker" title="Añadir marcador (M)">＋ Marcador</button><label class="timelineMagnet" title="Ajusta clips al cursor, bordes y marcadores"><input id="snapClips" type="checkbox" checked> Imán</label><button type="button" id="fitTimeline">Ajustar a la ventana</button><label class="zoom">Zoom <input id="zoom" type="range" min="0" max="1000" step="any" value="880.5" aria-label="Zoom de la línea de tiempo"></label>
       <div id="selectionChip" class="selectionChip" hidden>
         <span id="selectionChipText" role="status"></span>
         <button type="button" id="clearSelectionChip" aria-label="Deseleccionar todo">✕</button>

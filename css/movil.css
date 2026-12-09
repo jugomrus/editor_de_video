@@ -1,8 +1,8 @@
 /* Modo móvil: la clase .modoMovil la pone js/edicion/modo-movil.js cuando se cumple
    (max-width:760px), (pointer:coarse). Sin esa clase, nada de este archivo se aplica. */
-.botonMedios,.botonAnadirMovil,.botonMasMovil,.cerrarBiblioteca,.assetAtCursor{display:none}
+.botonMedios,.botonAnadirMovil,.botonMasMovil,.cerrarBiblioteca,.assetAtCursor,.botonEditarClips{display:none}
 .modoMovil{--alto-barra:58px;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
-.modoMovil :is(.botonMedios,.botonAnadirMovil,.botonMasMovil,.cerrarBiblioteca,.assetAtCursor):not([hidden]){display:inline-flex;align-items:center;justify-content:center}
+.modoMovil :is(.botonMedios,.botonAnadirMovil,.botonMasMovil,.cerrarBiblioteca,.assetAtCursor,.botonEditarClips):not([hidden]){display:inline-flex;align-items:center;justify-content:center}
 .modoMovil :is(.brand>div,#previewTitle,.project>label){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* Cabecera en una sola línea */
@@ -96,6 +96,18 @@
 .modoMovil .trimHandle.start::after{left:-24px}
 .modoMovil .trimHandle.end::after{right:-24px}
 .modoMovil #scroller:not([data-effect-guide]) #board:not(:has(.clip[aria-pressed=true])) .transitionMarker:not(.applied){display:none}
+
+/* Gestos (js/edicion/gestos-tactiles.js): cursor fijo en el centro, modo desplazar y botón Editar/Listo */
+.modoMovil #scroller{touch-action:pan-x pan-y}
+.modoMovil :is(.lane,.ruler){margin-inline:var(--relleno-cursor,0px)}
+.modoMovil .ruler{touch-action:pan-x pan-y;cursor:pointer}
+.modoMovil .playheadThumb,.modoMovil .playhead::before{pointer-events:none}
+#scroller.timelinePan :is(.clip,.audioFadeMarker){touch-action:pan-x pan-y}
+#scroller.timelinePan .clip{cursor:pointer}
+#scroller.timelinePan .trimLayer{display:none}
+#scroller.timelinePan .volumeLine{pointer-events:none}
+.modoMovil .botonEditarClips{min-width:58px;min-height:40px;padding:0 .6rem;font-size:13px;font-weight:700}
+.modoMovil .botonEditarClips[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#132719}
 
 /* Horizontal: vista previa a la izquierda y línea de tiempo a la derecha */
 @media (orientation:landscape) and (max-height:520px){

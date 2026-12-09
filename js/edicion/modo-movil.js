@@ -6,6 +6,7 @@ const consultaMovil = matchMedia('(max-width:760px), (pointer:coarse)');
 const claveAyudaMovil = 'editor-movil-ayuda-vista';
 const trasladosMovil = [];
 let modoMovilActivo = false;
+let modoMovilForzado = null;
 
 function botonMovil(texto, clase, accion) {
   const boton = makeButton(texto, accion, clase);
@@ -162,12 +163,12 @@ function mostrarAyudaMovil() {
   let vista = false;
   try { vista = localStorage.getItem(claveAyudaMovil) === '1'; } catch {}
   if (vista) return;
-  notice('Toca un clip para seleccionarlo y arrastra sus extremos para recortar. Mantén pulsado para seleccionar varios.');
+  notice('Desliza para recorrer la línea de tiempo y pellizca para el zoom. Mantén pulsado un clip para moverlo o recortarlo; con otros ya seleccionados, la pulsación larga lo añade o lo quita.');
   try { localStorage.setItem(claveAyudaMovil, '1'); } catch {}
 }
 
 function aplicarModoMovil(inicial = false) {
-  const activo = consultaMovil.matches;
+  const activo = modoMovilForzado ?? consultaMovil.matches;
   if (activo === modoMovilActivo) return;
   modoMovilActivo = activo;
   document.body.classList.toggle('modoMovil', activo);
@@ -182,8 +183,14 @@ function aplicarModoMovil(inicial = false) {
     abrirBibliotecaMovil(false);
     for (const { nodo, marcador } of trasladosMovil.splice(0)) marcador.replaceWith(nodo);
   }
+  document.dispatchEvent(new CustomEvent('modomovil', { detail: activo }));
   if (!inicial) { renderTimeline(); syncPreview(); }
   if (activo) mostrarAyudaMovil();
 }
 aplicarModoMovil(true);
 consultaMovil.addEventListener('change', () => aplicarModoMovil());
+// Fuerza el modo móvil (true/false) o vuelve a seguir el tamaño y el puntero (null). Lo usan las pruebas.
+function activarModoMovil(valor = null) {
+  modoMovilForzado = typeof valor === 'boolean' ? valor : null;
+  aplicarModoMovil();
+}

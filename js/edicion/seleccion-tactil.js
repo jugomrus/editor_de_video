@@ -35,7 +35,9 @@ if (!window.EditorAndroid) {
       touch.held = true;
       // Conserva la captura hasta que el navegador genere el clic al levantar el dedo.
       cancelClipDrag({ keepCapture: true });
-      chooseClip(clip, true, { keepPlayhead: true });
+      // En el modo desplazar del móvil, sin otros clips elegidos, la pulsación larga pasa a editar
+      // (js/edicion/gestos-tactiles.js); si ya hay otros clips seleccionados, alterna este.
+      if (!globalThis.pulsacionLargaParaEditar?.(clip)) chooseClip(clip, true, { keepPlayhead: true });
       markHintSeen();
       navigator.vibrate?.(15);
     }, 500);

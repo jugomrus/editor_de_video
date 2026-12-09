@@ -228,7 +228,11 @@ function addTrack(kind) {
 }
 $('addTrack').onclick = () => addTrack('video');
 $('addAudioTrack').onclick = () => addTrack('audio');
-$('zoom').oninput = event => { timelineFit = false; state.zoom = Number(event.target.value); renderTimeline(); syncPreview(); };
+$('zoom').oninput = event => {
+  timelineFit = ajusteAVentanaPedido = false;
+  state.zoom = zoomDesdeDeslizador(event.target.value);
+  renderTimeline(); syncPreview();
+};
 $('selectAll').onclick = () => { state.selection = new Set(state.clips.map(clip => clip.id)); updateSelection(); };
 $('clear').onclick = () => { state.selection.clear(); updateSelection(); };
 $('remove').onclick = () => removeClips(selectedClips());

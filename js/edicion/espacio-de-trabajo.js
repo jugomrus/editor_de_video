@@ -59,18 +59,44 @@ $('seekExact').onsubmit = event => {
 };
 
 let timelineFit = true;
+// En el modo móvil el zoom ajustado no baja de 30 px/s salvo que se pida «Ajustar a la ventana».
+let ajusteAVentanaPedido = false;
+const zoomMinimo = 0.005, zoomMaximo = 120, zoomMinimoMovil = 30;
+// El deslizador de zoom (0–1000) es logarítmico: cada tramo igual multiplica el zoom por el mismo factor.
+function zoomDesdeDeslizador(posicion) {
+  const parte = Math.max(0, Math.min(1000, Number(posicion) || 0)) / 1000;
+  // Diez cifras significativas: la ida y vuelta de un zoom como 36 vuelve a dar exactamente 36.
+  return Number((zoomMinimo * (zoomMaximo / zoomMinimo) ** parte).toPrecision(10));
+}
+function deslizadorDesdeZoom(zoom) {
+  const valor = Math.max(zoomMinimo, Math.min(zoomMaximo, Number(zoom) || zoomMinimo));
+  return 1000 * Math.log(valor / zoomMinimo) / Math.log(zoomMaximo / zoomMinimo);
+}
+function fijarZoomLineaDeTiempo(zoom) {
+  const control = $('zoom');
+  control.value = deslizadorDesdeZoom(zoom);
+  control.dispatchEvent(new Event('input'));
+}
 function timelineViewportWidth() {
   const scroller = $('scroller');
   const label = parseFloat(getComputedStyle(scroller).getPropertyValue('--label')) || 148;
   return Math.max(1, scroller.clientWidth - label);
 }
 function updateTimelineScale() {
+  const control = $('zoom');
+  control.setAttribute('aria-valuetext', zoomLegible(state.zoom));
   if (!timelineFit) return;
   state.zoom = Math.min(120, (timelineViewportWidth() - Math.min(12, timelineViewportWidth() / 2)) / Math.max(15, duration()));
-  $('zoom').value = state.zoom;
+  if (!ajusteAVentanaPedido && document.body.classList.contains('modoMovil')) state.zoom = Math.max(zoomMinimoMovil, state.zoom);
+  control.value = deslizadorDesdeZoom(state.zoom);
+  control.setAttribute('aria-valuetext', zoomLegible(state.zoom));
+}
+function zoomLegible(zoom) {
+  return String(zoom < 1 ? zoom.toFixed(3) : zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)).replace('.', ',') + ' píxeles por segundo';
 }
 $('fitTimeline').onclick = () => {
   timelineFit = true;
+  ajusteAVentanaPedido = true;
   $('scroller').scrollLeft = 0;
   renderTimeline();
   syncPreview();

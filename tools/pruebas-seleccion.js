@@ -13,7 +13,7 @@ async function runAreaSelectionTests(editor, test) {
   const active = () => board.querySelector('[data-track-label].active').dataset.trackLabel;
   const point = (track, seconds) => {
     const rect = lane(track).getBoundingClientRect();
-    return { clientX: rect.left + seconds * Number(get('zoom').value), clientY: rect.top + rect.height / 2 };
+    return { clientX: rect.left + seconds * editor.zoomDesdeDeslizador(get('zoom').value), clientY: rect.top + rect.height / 2 };
   };
   function pointer(target, phase, position, options) {
     target.dispatchEvent(new editor.PointerEvent('pointer' + phase, {
@@ -54,7 +54,7 @@ async function runAreaSelectionTests(editor, test) {
     } while (get('open').disabled && performance.now() < deadline);
     assert(!get('open').disabled, 'Abrir debe volver a estar disponible tras la reconexión automática.');
     const zoom = get('zoom');
-    zoom.value = 36;
+    zoom.value = editor.deslizadorDesdeZoom(36);
     zoom.dispatchEvent(new editor.Event('input'));
     scroller.scrollLeft = scroller.scrollTop = 0;
     scroller.scrollIntoView({ block: 'center' });
@@ -155,7 +155,7 @@ async function runAreaSelectionTests(editor, test) {
 
     await test('La selección se amplía al desplazar la línea de tiempo desde dentro y fuera del borde', async () => {
       const zoom = get('zoom');
-      zoom.value = 120;
+      zoom.value = editor.deslizadorDesdeZoom(120);
       zoom.dispatchEvent(new editor.Event('input'));
       scroller.scrollLeft = 0;
       const view = scroller.getBoundingClientRect();
@@ -180,7 +180,7 @@ async function runAreaSelectionTests(editor, test) {
         assert(ids() === 'audio,extra,otro,video', 'La selección incluye clips alcanzados durante el desplazamiento.');
       } finally {
         editor.cancelClipDrag();
-        zoom.value = 36;
+        zoom.value = editor.deslizadorDesdeZoom(36);
         zoom.dispatchEvent(new editor.Event('input'));
         scroller.scrollLeft = 0;
       }

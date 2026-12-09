@@ -154,12 +154,13 @@ function syncPreview(force = false) {
   $('nextFrame').disabled = adjacentFrame(time, frames, 1) === null;
   const frameNumber = frames ? Math.min(frames, Math.floor(time * outputFrameRate + epsilon) + 1) : 0;
   $('previewFrameNumber').textContent = frames ? 'Fotograma ' + frameNumber + ' / ' + frames + ' · ' + outputFrameRate + ' fps' : '';
-  $('playhead').style.left = 'calc(var(--label) + ' + (state.time * state.zoom) + 'px)';
+  $('playhead').style.left = 'calc(var(--label) + var(--relleno-cursor, 0px) + ' + (state.time * state.zoom) + 'px)';
   const thumb = $('playheadThumb');
   thumb.style.left = state.time * state.zoom + 'px';
   thumb.setAttribute('aria-valuenow', String(state.time));
   thumb.setAttribute('aria-valuetext', previewClockText(state.time));
   window.updateAndroidTimelineControls?.();
+  globalThis.alinearCursorCentrado?.();
 }
 watchPlayer(picture);
 function playDuration() {
