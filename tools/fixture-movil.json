@@ -1,0 +1,145 @@
+{
+ "version": 2,
+ "name": "Prueba línea de tiempo móvil",
+ "tracks": [
+  {
+   "kind": "video",
+   "name": "Vídeo 1",
+   "muted": false
+  },
+  {
+   "kind": "video",
+   "name": "Vídeo 2",
+   "muted": false
+  },
+  {
+   "kind": "audio",
+   "name": "Audio 1",
+   "muted": false
+  }
+ ],
+ "assets": [
+  {
+   "id": "toma-a",
+   "name": "toma-playa.mp4",
+   "size": 0,
+   "modified": 0,
+   "duration": 60,
+   "kind": "video"
+  },
+  {
+   "id": "toma-b",
+   "name": "toma-ciudad.mp4",
+   "size": 0,
+   "modified": 0,
+   "duration": 60,
+   "kind": "video"
+  },
+  {
+   "id": "rotulo",
+   "name": "logotipo.png",
+   "size": 0,
+   "modified": 0,
+   "duration": 10,
+   "kind": "image"
+  },
+  {
+   "id": "musica",
+   "name": "musica-fondo.mp3",
+   "size": 0,
+   "modified": 0,
+   "duration": 46,
+   "kind": "audio"
+  }
+ ],
+ "clips": [
+  {
+   "id": "v1-1",
+   "track": 0,
+   "start": 0,
+   "asset": "toma-a",
+   "offset": 0,
+   "length": 5
+  },
+  {
+   "id": "v1-2",
+   "track": 0,
+   "start": 5,
+   "asset": "toma-b",
+   "offset": 2,
+   "length": 7
+  },
+  {
+   "id": "v1-3",
+   "track": 0,
+   "start": 12,
+   "asset": "toma-a",
+   "offset": 4,
+   "length": 4
+  },
+  {
+   "id": "v1-4",
+   "track": 0,
+   "start": 16,
+   "asset": "toma-b",
+   "offset": 6,
+   "length": 9
+  },
+  {
+   "id": "v1-5",
+   "track": 0,
+   "start": 25,
+   "asset": "toma-a",
+   "offset": 8,
+   "length": 6
+  },
+  {
+   "id": "v1-6",
+   "track": 0,
+   "start": 31,
+   "asset": "toma-b",
+   "offset": 10,
+   "length": 3
+  },
+  {
+   "id": "v1-7",
+   "track": 0,
+   "start": 34,
+   "asset": "toma-a",
+   "offset": 12,
+   "length": 8
+  },
+  {
+   "id": "v1-8",
+   "track": 0,
+   "start": 42,
+   "asset": "toma-b",
+   "offset": 14,
+   "length": 4
+  },
+  {
+   "id": "v2-1",
+   "track": 1,
+   "start": 2,
+   "asset": "rotulo",
+   "offset": 0,
+   "length": 5
+  },
+  {
+   "id": "v2-2",
+   "track": 1,
+   "start": 30,
+   "asset": "rotulo",
+   "offset": 0,
+   "length": 6
+  },
+  {
+   "id": "a1-1",
+   "track": 2,
+   "start": 0,
+   "asset": "musica",
+   "offset": 0,
+   "length": 46
+  }
+ ]
+}

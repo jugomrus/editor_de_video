@@ -1,0 +1,287 @@
+{
+ "movil-vertical": {
+  "inicial": {
+   "altoDocumento": 2359,
+   "ventana": {
+    "ancho": 390,
+    "alto": 844
+   },
+   "modoMovil": false,
+   "previewStage": {
+    "x": 13,
+    "y": 1037,
+    "ancho": 364,
+    "alto": 405
+   },
+   "scroller": {
+    "x": 13,
+    "y": 1933,
+    "ancho": 364,
+    "alto": 214
+   },
+   "timeline": {
+    "x": 12,
+    "y": 1615,
+    "ancho": 366,
+    "alto": 669
+   },
+   "primerLane": {
+    "x": 161,
+    "y": 1967,
+    "ancho": 216,
+    "alto": 60
+   },
+   "primeraEtiqueta": {
+    "x": 13,
+    "y": 1967,
+    "ancho": 148,
+    "alto": 60
+   },
+   "anchoUtilClips": 216,
+   "pistasVisibles": 3,
+   "zoom": 4.43478260869565,
+   "anchoTrimHandle": 7.4,
+   "zonaTactilTrimHandle": 7.4,
+   "trimHandlesVisibles": 22,
+   "anchoPlayheadThumb": 16,
+   "previewYScrollerVisibles": false
+  },
+  "conSeleccion": {
+   "altoDocumento": 2323,
+   "ventana": {
+    "ancho": 390,
+    "alto": 844
+   },
+   "modoMovil": false,
+   "previewStage": {
+    "x": 13,
+    "y": 1037,
+    "ancho": 364,
+    "alto": 405
+   },
+   "scroller": {
+    "x": 13,
+    "y": 1933,
+    "ancho": 364,
+    "alto": 214
+   },
+   "timeline": {
+    "x": 12,
+    "y": 1615,
+    "ancho": 366,
+    "alto": 632
+   },
+   "primerLane": {
+    "x": 161,
+    "y": 1967,
+    "ancho": 216,
+    "alto": 60
+   },
+   "primeraEtiqueta": {
+    "x": 13,
+    "y": 1967,
+    "ancho": 148,
+    "alto": 60
+   },
+   "anchoUtilClips": 216,
+   "pistasVisibles": 3,
+   "zoom": 4.43478260869565,
+   "anchoTrimHandle": 7.4,
+   "zonaTactilTrimHandle": 7.4,
+   "trimHandlesVisibles": 22,
+   "anchoPlayheadThumb": 16,
+   "previewYScrollerVisibles": false
+  },
+  "errores": []
+ },
+ "movil-horizontal": {
+  "inicial": {
+   "altoDocumento": 1314,
+   "ventana": {
+    "ancho": 844,
+    "alto": 390
+   },
+   "modoMovil": false,
+   "previewStage": {
+    "x": 320,
+    "y": 360,
+    "ancho": 497,
+    "alto": 290
+   },
+   "scroller": {
+    "x": 26,
+    "y": 961,
+    "ancho": 791,
+    "alto": 214
+   },
+   "timeline": {
+    "x": 25,
+    "y": 797,
+    "ancho": 793,
+    "alto": 460
+   },
+   "primerLane": {
+    "x": 174,
+    "y": 995,
+    "ancho": 643,
+    "alto": 60
+   },
+   "primeraEtiqueta": {
+    "x": 26,
+    "y": 995,
+    "ancho": 148,
+    "alto": 60
+   },
+   "anchoUtilClips": 643,
+   "pistasVisibles": 3,
+   "zoom": 13.7173913043478,
+   "anchoTrimHandle": 10,
+   "zonaTactilTrimHandle": 10,
+   "trimHandlesVisibles": 22,
+   "anchoPlayheadThumb": 16,
+   "previewYScrollerVisibles": false
+  },
+  "conSeleccion": {
+   "altoDocumento": 1314,
+   "ventana": {
+    "ancho": 844,
+    "alto": 390
+   },
+   "modoMovil": false,
+   "previewStage": {
+    "x": 320,
+    "y": 360,
+    "ancho": 497,
+    "alto": 290
+   },
+   "scroller": {
+    "x": 26,
+    "y": 961,
+    "ancho": 791,
+    "alto": 214
+   },
+   "timeline": {
+    "x": 25,
+    "y": 797,
+    "ancho": 793,
+    "alto": 460
+   },
+   "primerLane": {
+    "x": 174,
+    "y": 995,
+    "ancho": 643,
+    "alto": 60
+   },
+   "primeraEtiqueta": {
+    "x": 26,
+    "y": 995,
+    "ancho": 148,
+    "alto": 60
+   },
+   "anchoUtilClips": 643,
+   "pistasVisibles": 3,
+   "zoom": 13.7173913043478,
+   "anchoTrimHandle": 10,
+   "zonaTactilTrimHandle": 10,
+   "trimHandlesVisibles": 22,
+   "anchoPlayheadThumb": 16,
+   "previewYScrollerVisibles": false
+  },
+  "errores": []
+ },
+ "pc": {
+  "inicial": {
+   "altoDocumento": 1195,
+   "ventana": {
+    "ancho": 1280,
+    "alto": 800
+   },
+   "modoMovil": false,
+   "previewStage": {
+    "x": 450,
+    "y": 281,
+    "ancho": 791,
+    "alto": 384
+   },
+   "scroller": {
+    "x": 39,
+    "y": 886,
+    "ancho": 1201,
+    "alto": 214
+   },
+   "timeline": {
+    "x": 38,
+    "y": 766,
+    "ancho": 1203,
+    "alto": 372
+   },
+   "primerLane": {
+    "x": 187,
+    "y": 920,
+    "ancho": 1053,
+    "alto": 60
+   },
+   "primeraEtiqueta": {
+    "x": 39,
+    "y": 920,
+    "ancho": 148,
+    "alto": 60
+   },
+   "anchoUtilClips": 1053,
+   "pistasVisibles": 3,
+   "zoom": 22.6304347826087,
+   "anchoTrimHandle": 10,
+   "zonaTactilTrimHandle": 10,
+   "trimHandlesVisibles": 22,
+   "anchoPlayheadThumb": 16,
+   "previewYScrollerVisibles": false
+  },
+  "conSeleccion": {
+   "altoDocumento": 1195,
+   "ventana": {
+    "ancho": 1280,
+    "alto": 800
+   },
+   "modoMovil": false,
+   "previewStage": {
+    "x": 450,
+    "y": 281,
+    "ancho": 791,
+    "alto": 384
+   },
+   "scroller": {
+    "x": 39,
+    "y": 886,
+    "ancho": 1201,
+    "alto": 214
+   },
+   "timeline": {
+    "x": 38,
+    "y": 766,
+    "ancho": 1203,
+    "alto": 372
+   },
+   "primerLane": {
+    "x": 187,
+    "y": 920,
+    "ancho": 1053,
+    "alto": 60
+   },
+   "primeraEtiqueta": {
+    "x": 39,
+    "y": 920,
+    "ancho": 148,
+    "alto": 60
+   },
+   "anchoUtilClips": 1053,
+   "pistasVisibles": 3,
+   "zoom": 22.6304347826087,
+   "anchoTrimHandle": 10,
+   "zonaTactilTrimHandle": 10,
+   "trimHandlesVisibles": 22,
+   "anchoPlayheadThumb": 16,
+   "previewYScrollerVisibles": false
+  },
+  "errores": []
+ }
+}
