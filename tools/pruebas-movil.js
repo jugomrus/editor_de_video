@@ -58,14 +58,21 @@ async function runMobileTests(editor, test) {
   const previousStyle = iframe.getAttribute('style'), wasHidden = iframe.hidden;
   iframe.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:1100px;border:0;opacity:0;pointer-events:none';
   iframe.hidden = false;
-  try {
-    editor.activarModoMovil(true);
-    const text = await (await fetch('tools/fixture-movil.json')).text();
+  const structure = node => [node, ...node.querySelectorAll('*')]
+    .map(item => item.tagName + '#' + item.id + '.' + item.className + JSON.stringify({ ...item.dataset })).join('|');
+  const text = await (await fetch('tools/fixture-movil.json')).text();
+  async function openFixture() {
     const originalConfirm = editor.confirm;
     editor.confirm = () => true;
     try { assert(await editor.openProject(new editor.File([text], 'movil.json'), false, false), 'Debe abrir el proyecto móvil.'); }
     finally { editor.confirm = originalConfirm; }
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+  }
+  try {
+    editor.activarModoMovil(false);
+    const desktopBar = structure(get('toolMenus'));
+    editor.activarModoMovil(true);
+    await openFixture();
     editor.fijarZoomLineaDeTiempo(30);
     await frames();
     const clips = editor.projectContents().clips.filter(clip => clip.track === 0).sort((a, b) => a.start - b.start);
@@ -121,13 +128,7 @@ async function runMobileTests(editor, test) {
       get('clear').click();
     });
 
-    await test('Móvil: el pellizco cambia el zoom y conserva el tiempo bajo el punto medio', async () => {
-      editor.fijarZoomLineaDeTiempo(30);
-      await frames();
-      scroller.scrollLeft = 20 * zoom();
-      await frames();
-      const rect = scroller.getBoundingClientRect(), y = rect.top + 60, x = centerX() + 120;
-      const anchored = timeAtScreen(x);
+    async function pinch(x, y) {
       touches('touchstart', [[x - 40, y], [x + 40, y]]);
       touches('touchmove', [[x - 60, y], [x + 60, y]]);
       await frames();
@@ -135,10 +136,55 @@ async function runMobileTests(editor, test) {
       await frames();
       touches('touchend', []);
       await frames(4);
+    }
+
+    await test('Móvil: el pellizco se ancla al cursor central (y en PC al punto medio)', async () => {
+      editor.fijarZoomLineaDeTiempo(30);
+      await frames();
+      scroller.scrollLeft = 20 * zoom();
+      await frames();
+      const before = time(), y = scroller.getBoundingClientRect().top + 60;
+      await pinch(centerX() + 120, y);
       assert(Math.abs(zoom() - 60) < 0.01, 'El zoom se duplica al duplicar la distancia: ' + zoom());
-      assert(Math.abs(timeAtScreen(x) - anchored) * zoom() < 1.5, 'El tiempo bajo los dedos no salta.');
-      assert(Math.abs(time() - timeAtScreen(centerX())) * zoom() < 1.5, 'El cursor central sigue al reloj.');
+      assert(Math.abs(time() - before) * zoom() < 1.5, 'El tiempo del cursor no cambia con el pellizco: ' + time());
+      assert(Math.abs(timeAtScreen(centerX()) - before) * zoom() < 1.5, 'El tiempo bajo el cursor central no cambia.');
+      assert(Math.abs(scroller.scrollLeft - before * zoom()) < 1.5, 'La línea queda alineada con el cursor central.');
+      editor.activarModoMovil(false);
+      editor.fijarZoomLineaDeTiempo(30);
+      await frames();
+      scroller.scrollLeft = 200;
+      await frames();
+      const x = scroller.getBoundingClientRect().left + 400, anchored = timeAtScreen(x);
+      await pinch(x, scroller.getBoundingClientRect().top + 60);
+      assert(Math.abs(zoom() - 60) < 0.01 && Math.abs(timeAtScreen(x) - anchored) * zoom() < 1.5,
+        'Sin cursor centrado, el tiempo bajo los dedos no salta.');
+      editor.activarModoMovil(true);
+      editor.fijarZoomLineaDeTiempo(30);
+      await frames();
     });
+
+    await test('Redibujar la línea de tiempo deja el cursor en su tiempo (móvil y PC)', async () => {
+      for (const mobile of [true, false]) {
+        editor.activarModoMovil(mobile);
+        editor.fijarZoomLineaDeTiempo(30);
+        editor.seek(mobile ? 12 : 7);
+        await frames();
+        get('playhead').style.left = get('playheadThumb').style.left = '';
+        editor.renderTimeline();
+        const expected = mobile ? 12 : 7, thumb = get('playheadThumb');
+        assert(Math.abs(parseFloat(thumb.style.left) - expected * zoom()) < 0.01 && Number(thumb.getAttribute('aria-valuenow')) === expected,
+          'El tirador queda en el tiempo del cursor.');
+        const line = get('playhead').getBoundingClientRect();
+        assert(get('playhead').style.left && Math.abs(line.left + line.width / 2 - (ruler().getBoundingClientRect().left + expected * zoom())) < 2,
+          'La línea del cursor queda en su tiempo.');
+        if (mobile) assert(Math.abs(line.left + line.width / 2 - centerX()) < 2, 'En el móvil queda en el centro.');
+      }
+      editor.activarModoMovil(true);
+      await frames();
+    });
+
+    await runContextBarTests({ editor, test, get, board, scroller, frames, structure, desktopBar, openFixture });
+    await openFixture();
 
     await test('Móvil: el tiempo bajo el cursor central coincide con el reloj', async () => {
       editor.fijarZoomLineaDeTiempo(30);

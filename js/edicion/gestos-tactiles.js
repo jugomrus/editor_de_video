@@ -6,7 +6,8 @@
 //   (mover y recortar como en PC) y «Listo» vuelve a desplazar.
 // - Pulsación larga sobre un clip (la detecta seleccion-tactil.js): sin otros clips seleccionados entra
 //   en el modo editar con ese clip; si ya hay otros seleccionados, lo añade o lo quita de la selección.
-// - Pellizco con dos dedos: zoom anclado al punto medio entre los dedos.
+// - Pellizco con dos dedos: zoom anclado al cursor central en el modo móvil (como en CapCut) y, sin
+//   cursor centrado, al punto medio entre los dedos.
 // - Modo móvil: cursor fijo en el centro. Desplazar mueve el tiempo y al reproducir se desplaza la línea.
 const lineaTactil = $('scroller');
 let pellizco = null, puntoPellizco = null, cuadroPellizco = 0;
@@ -137,7 +138,9 @@ lineaTactil.addEventListener('touchstart', event => {
   if (punto.distancia < 1 || !regla) return;
   // La posición en pantalla del tiempo 0 es base − scrollLeft, aunque se redibuje la línea de tiempo.
   const base = regla.getBoundingClientRect().left + lineaTactil.scrollLeft;
-  pellizco = { ...punto, base, zoom: state.zoom, tiempo: (punto.x - base + lineaTactil.scrollLeft) / state.zoom };
+  const centrado = cursorCentradoActivo();
+  pellizco = { ...punto, base, centrado, zoom: state.zoom,
+    tiempo: centrado ? state.time : (punto.x - base + lineaTactil.scrollLeft) / state.zoom };
   puntoPellizco = null;
   escucharDestinosPellizco(event.touches);
 }, { passive: false });
@@ -146,7 +149,9 @@ function aplicarPellizco() {
   cuadroPellizco = 0;
   if (!pellizco || !puntoPellizco) return;
   fijarZoomLineaDeTiempo(pellizco.zoom * puntoPellizco.distancia / pellizco.distancia);
-  lineaTactil.scrollLeft = pellizco.base + pellizco.tiempo * state.zoom - puntoPellizco.x;
+  // Con el cursor centrado, el tiempo t queda en el centro cuando scrollLeft = t · zoom.
+  lineaTactil.scrollLeft = pellizco.centrado ? pellizco.tiempo * state.zoom :
+    pellizco.base + pellizco.tiempo * state.zoom - puntoPellizco.x;
   puntoPellizco = null;
 }
 

@@ -38,6 +38,11 @@ for (const button of toolButtons) {
   };
 }
 
+// Abre la pestaña de herramientas indicada (sin cerrarla si ya está abierta).
+function showToolsTab(button) {
+  if (openTool?.button !== button) button.click();
+}
+
 document.addEventListener('pointerdown', event => {
   if (!toolsMenus.contains(event.target) && !openTool?.panel.contains(event.target)) closeTool();
 });

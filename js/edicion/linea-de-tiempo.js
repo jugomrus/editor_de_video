@@ -35,6 +35,7 @@ function updateSelection() {
   updateVolumeKeyControls();
   updateAudioEnhancementControls();
   updateCompositionGeometry();
+  globalThis.actualizarBarraContextual?.();
 }
 function chooseClip(clip, multiple, { keepPlayhead = false } = {}) {
   if (!multiple) state.selection.clear();
@@ -170,7 +171,7 @@ function renderTimeline() {
   board.append(playhead, snapGuide);
   bindPlayheadDrag(ruler, thumb, playhead, end, scale);
   scroller.scrollLeft = savedScroll;
-  globalThis.alinearCursorCentrado?.();
+  colocarCursorLineaDeTiempo();
   updateTrackLabels();
   updateSelection();
 }

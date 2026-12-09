@@ -1,7 +1,7 @@
 /* Modo móvil: la clase .modoMovil la pone js/edicion/modo-movil.js cuando se cumple
    (max-width:760px), (pointer:coarse). Sin esa clase, nada de este archivo se aplica. */
 .botonMedios,.botonAnadirMovil,.botonMasMovil,.cerrarBiblioteca,.assetAtCursor,.botonEditarClips{display:none}
-.modoMovil{--alto-barra:58px;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+.modoMovil{--alto-barra:64px;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
 .modoMovil :is(.botonMedios,.botonAnadirMovil,.botonMasMovil,.cerrarBiblioteca,.assetAtCursor,.botonEditarClips):not([hidden]){display:inline-flex;align-items:center;justify-content:center}
 .modoMovil :is(.brand>div,#previewTitle,.project>label){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -60,7 +60,33 @@
 .modoMovil .toolTabs button{flex:none;min-height:44px;padding:0 .8rem;font-size:14px}
 .modoMovil .toolTabs .botonMedios{border-color:var(--accent);color:var(--accent)}
 .modoMovil .toolTabs .botonMedios[aria-expanded=true]{background:#2b4431}
-.modoMovil .toolBody{top:auto!important;left:0!important;bottom:var(--alto-barra);width:100%;max-height:50dvh;border-radius:12px 12px 0 0}
+
+/* Barra contextual (js/edicion/barra-contextual.js): icono y texto corto, sin desplazamiento a 390 px */
+.cabeceraHoja,.accionesClip,.botonMasBarra{display:none}
+.modoMovil .toolTabs{gap:2px;padding-inline:4px}
+.modoMovil .toolTabs :is(#tab-montage,#tab-image,#tab-animation,#tab-tracks){display:none}
+.modoMovil.barraClip .toolTabs>:not(.accionesClip,.botonMasBarra){display:none!important}
+.modoMovil.barraClip .accionesClip{display:contents}
+.modoMovil .toolTabs :is(button[data-icono],.accionMovil){flex:1 1 0;min-width:0;min-height:50px;padding:3px 0;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:0;line-height:1}
+.modoMovil .toolTabs :is(button[data-icono],.accionMovil)::before{content:attr(data-icono);font-size:19px;line-height:1}
+.modoMovil .toolTabs :is(button[data-icono],.accionMovil)::after{content:attr(data-corto);max-width:100%;overflow:hidden;font-size:11px;white-space:nowrap;text-overflow:ellipsis}
+.modoMovil .toolTabs button[aria-expanded=true]:not(.botonMedios){background:#2b4431;border-color:var(--accent)}
+.modoMovil .accionMovil[data-accion=borrar]:not(:disabled){color:#ff9c8f}
+.modoMovil .toolTabs #tab-audio{order:1}
+.modoMovil .toolTabs #tab-text{order:2}
+.modoMovil .toolTabs #tab-transitions{order:3}
+.modoMovil .toolTabs .botonMasBarra{order:4}
+.modoMovil.barraClip .toolTabs{gap:1px;padding-inline:2px}
+.modoMovil.barraClip .toolTabs button.botonMasBarra{flex:0 0 40px}
+.modoMovil .accionMovil::after{font-size:10px!important;letter-spacing:-.2px}
+
+/* Paneles de herramientas como hoja inferior encima de la barra, con asa, título y «Cerrar» */
+.modoMovil .toolBody{top:auto!important;left:0!important;right:0;bottom:var(--alto-barra);width:100%;max-height:min(50dvh,calc(62dvh - 110px));padding-top:0;border-width:1px 0 0;border-radius:14px 14px 0 0;box-shadow:0 -10px 30px #0009}
+.modoMovil .cabeceraHoja{order:-1;position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;margin:0 -12px;padding:14px 12px 6px;background:var(--panel)}
+.modoMovil .cabeceraHoja h3{flex:1;margin:0;font-size:15px}
+.modoMovil .asaHoja{position:absolute;top:5px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line)}
+.modoMovil .cerrarHoja{min-height:40px;padding:0 .8rem}
+.modoMovil .toolBody :is(button,select,input){min-height:40px}
 
 /* Biblioteca como hoja inferior */
 .modoMovil #libraryPanel{display:none}
@@ -111,7 +137,7 @@
 
 /* Horizontal: vista previa a la izquierda y línea de tiempo a la derecha */
 @media (orientation:landscape) and (max-height:520px){
-  .modoMovil{--alto-barra:52px}
+  .modoMovil{--alto-barra:58px}
   .modoMovil header{padding:3px 8px}
   .modoMovil header :is(button,summary){padding:.3rem .6rem}
   .modoMovil main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:auto minmax(0,1fr);gap:0 6px}
@@ -124,5 +150,8 @@
   .modoMovil #previewPanel .stage{flex:1;min-height:0;height:auto;container-type:size}
   .modoMovil #previewPanel .stageFrame:not(.stage.original .stageFrame){width:min(100%,calc(100cqh * var(--preview-ratio,1.7778)))}
   .modoMovil .toolTabs button{min-height:40px}
+  .modoMovil .toolTabs :is(button[data-icono],.accionMovil){min-height:44px;flex-direction:row;gap:4px}
+  .modoMovil.barraClip .toolTabs button.botonMasBarra{flex:1 1 0}
+  .modoMovil .toolBody{left:auto!important;width:60%;max-height:calc(100dvh - var(--alto-barra) - 36px)}
   .modoMovil .transport{flex-wrap:wrap;row-gap:2px}
 }

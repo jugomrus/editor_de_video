@@ -66,6 +66,18 @@ MEDIDAS = """() => {
   };
 }"""
 
+HOJA = """() => {
+  const caja = node => { if (!node) return null; const r = node.getBoundingClientRect();
+    return { x: Math.round(r.left), y: Math.round(r.top), ancho: Math.round(r.width), alto: Math.round(r.height) }; };
+  const barra = document.getElementById('toolMenus');
+  return {
+    hoja: caja(document.querySelector('.toolBody:popover-open')),
+    barra: caja(barra), barraDesborda: barra.scrollWidth > barra.clientWidth + 1,
+    botones: [...barra.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.dataset.corto || b.textContent),
+    vistaPrevia: caja(document.getElementById('previewStage')),
+  };
+}"""
+
 
 def servidor():
     class Silencioso(http.server.SimpleHTTPRequestHandler):
@@ -109,6 +121,18 @@ async def capturar(navegador, base, salida, nombre, viewport, tactil):
     medidas['conSeleccion'] = await pagina.evaluate(MEDIDAS)
     await pagina.screenshot(path=str(salida / (nombre + '-seleccion.png')))
     if tactil:
+        # Barra contextual con un clip seleccionado: menú «Más» y panel de volumen como hoja inferior.
+        for sufijo, selector in [('clip-menu-mas', '.botonMasBarra'), ('clip-panel-volumen', '.accionMovil[data-accion=volumen]'),
+                                 ('clip-panel-animacion', '.accionMovil[data-accion=animacion]')]:
+            if not await pagina.evaluate("s => { const boton = document.querySelector(s); boton?.click(); return Boolean(boton); }", selector):
+                continue
+            await pagina.wait_for_timeout(200)
+            medidas[sufijo] = await pagina.evaluate(HOJA)
+            await pagina.screenshot(path=str(salida / (nombre + '-' + sufijo + '.png')))
+            await pagina.keyboard.press('Escape')
+            await pagina.wait_for_timeout(100)
+        await pagina.evaluate("document.getElementById('clear').click()")
+        await pagina.wait_for_timeout(100)
         for sufijo, selector in [('medios', '.botonMedios'), ('menu-anadir', '.botonAnadirMovil'),
                                  ('menu-mas', '.botonMasMovil'), ('montaje', '#tab-montage')]:
             # Los botones del modo móvil no existen en versiones anteriores del editor.

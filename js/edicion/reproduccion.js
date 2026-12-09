@@ -154,6 +154,10 @@ function syncPreview(force = false) {
   $('nextFrame').disabled = adjacentFrame(time, frames, 1) === null;
   const frameNumber = frames ? Math.min(frames, Math.floor(time * outputFrameRate + epsilon) + 1) : 0;
   $('previewFrameNumber').textContent = frames ? 'Fotograma ' + frameNumber + ' / ' + frames + ' · ' + outputFrameRate + ' fps' : '';
+  colocarCursorLineaDeTiempo();
+}
+// Coloca el cursor y su tirador en state.time; también tras redibujar la línea de tiempo.
+function colocarCursorLineaDeTiempo() {
   $('playhead').style.left = 'calc(var(--label) + var(--relleno-cursor, 0px) + ' + (state.time * state.zoom) + 'px)';
   const thumb = $('playheadThumb');
   thumb.style.left = state.time * state.zoom + 'px';
