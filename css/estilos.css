@@ -141,6 +141,7 @@ main:not(:has(.previewFullscreenFallback)){isolation:isolate}
 
 #exportDialog>*+*{margin-top:12px}
 .exportOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.counterHelp{grid-column:1/-1;margin:0}
 .previewSettings summary{cursor:pointer;border:1px solid #3b4b40;border-radius:8px;padding:.48rem .8rem;background:#242d27}
 .previewSettings summary small{margin-left:8px}
 .formatOptions{position:absolute;right:clamp(12px,3vw,42px);top:100%;width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 100px);overflow:auto;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px #0008}

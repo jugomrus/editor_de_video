@@ -27,6 +27,15 @@ window.addEventListener('load', async () => {
     shadow: false, shadowColor: '#000000', casing: 'original',
   };
   await test('Carga del editor', () => assert(editor.document.querySelector('#board .row'), 'No se inicializó la línea de tiempo.'));
+  await test('Sombra del texto', () => {
+    const fonts = new Map();
+    assert(editor.validClipText({ ...textStyle, shadow: true }, fonts), 'Texto antiguo sin ajustes de sombra.');
+    assert(editor.validClipText({ ...textStyle, shadow: true, shadowAngle: 45, shadowDistance: 20, shadowBlur: 0 }, fonts),
+      'Sombra con ángulo, distancia y desenfoque.');
+    assert(!editor.validClipText({ ...textStyle, shadowAngle: 400 }, fonts) && !editor.validClipText({ ...textStyle, shadowBlur: -1 }, fonts),
+      'Valores de sombra fuera de rango.');
+    assert(editor.shadowReach({ ...textStyle, shadow: true }) === 16, 'El margen de la sombra antigua no cambia.');
+  });
   await test('Curvas', () => {
     for (const name of ['linear', 'smooth', 'easeIn', 'easeOut', 'easeInOut', 'backOut', 'spring', 'hold']) {
       assert(editor.animationProgress(name, 0) === 0 && editor.animationProgress(name, 1) === 1, 'Extremos de ' + name);

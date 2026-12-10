@@ -11,10 +11,19 @@ const textRanges = {
   size: [8, 300], weight: [100, 900], letterSpacing: [-20, 80], lineHeight: [0.6, 3],
   maxWidth: [10, 100], opacity: [0, 100], stroke: [0, 24], padding: [0, 100],
 };
+const shadowDefaults = Object.freeze({ shadowAngle: 90, shadowDistance: 4, shadowBlur: 8 });
+const shadowRanges = { shadowAngle: [0, 360], shadowDistance: [0, 100], shadowBlur: [0, 50] };
+const textShadow = text => ({ ...shadowDefaults, ...Object.fromEntries(Object.keys(shadowDefaults)
+  .filter(key => text[key] !== undefined).map(key => [key, text[key]])) });
 const textChoices = { align: ['left', 'center', 'right'], casing: ['original', 'upper', 'lower'] };
 const textSurfaces = new WeakMap();
 const textLayouts = new WeakMap();
 const textGraphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+
+function shadowReach(text) {
+  const { shadowDistance, shadowBlur } = textShadow(text);
+  return Math.ceil(shadowDistance + shadowBlur * 1.5);
+}
 
 function validClipText(text, fonts) {
   return Boolean(text && typeof text.value === 'string' && text.value.length <= 1500 && text.value.trim() &&
@@ -23,6 +32,8 @@ function validClipText(text, fonts) {
     Object.entries(textRanges).every(([key, [min, max]]) => Number.isFinite(text[key]) && text[key] >= min && text[key] <= max) &&
     Object.entries(textChoices).every(([key, options]) => options.includes(text[key])) &&
     (text.fitVertical === undefined || typeof text.fitVertical === 'boolean') &&
+    Object.entries(shadowRanges).every(([key, [min, max]]) => text[key] === undefined ||
+      Number.isFinite(text[key]) && text[key] >= min && text[key] <= max) &&
     ['italic', 'underline', 'strike', 'background', 'shadow'].every(key => typeof text[key] === 'boolean') &&
     ['color', 'strokeColor', 'backgroundColor', 'shadowColor'].every(key => typeof text[key] === 'string' && /^#[\da-f]{6}$/i.test(text[key])));
 }
@@ -85,7 +96,7 @@ function textLayout(text, frameWidth, frameHeight, maxLines = Infinity) {
   function wrapAt(size) {
     text = size === original.size ? original : { ...original, size };
     setTextPen(context, text);
-    padding = Math.ceil((text.background ? text.padding : 0) + text.stroke + (text.shadow ? 16 : 0) + text.size * 0.23);
+    padding = Math.ceil((text.background ? text.padding : 0) + text.stroke + (text.shadow ? shadowReach(text) : 0) + text.size * 0.23);
     const width = Math.max(32, logicalWidth * text.maxWidth / 100 - 2 * padding);
     lines = wrapTextLines(value, width, measure);
   }
@@ -165,14 +176,16 @@ function drawTextLayout(context, layout, animation, elapsed) {
   context.strokeStyle = text.strokeColor;
   context.lineWidth = text.stroke * 2;
   context.lineJoin = 'round';
+  const shadow = textShadow(text), shadowRadians = shadow.shadowAngle * Math.PI / 180;
   const paint = (line, x, y, width, opacity = 1) => {
     if (!line || opacity <= 0) return;
     context.globalAlpha = opacity;
     if (text.stroke) context.strokeText(line, x, y);
     if (text.shadow) {
       context.shadowColor = text.shadowColor;
-      context.shadowBlur = 8 * rasterScale;
-      context.shadowOffsetY = 4 * rasterScale;
+      context.shadowBlur = shadow.shadowBlur * rasterScale;
+      context.shadowOffsetX = Math.cos(shadowRadians) * shadow.shadowDistance * rasterScale;
+      context.shadowOffsetY = Math.sin(shadowRadians) * shadow.shadowDistance * rasterScale;
     }
     context.fillText(line, x, y);
     if (text.underline) context.fillRect(x, y + text.size * 0.09, width, Math.max(1, text.size / 16));

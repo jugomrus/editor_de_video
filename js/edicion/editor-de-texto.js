@@ -19,6 +19,7 @@ textForm.insertAdjacentHTML('beforeend', `
         <div id="counterTextFields" class="exportOptions" hidden>
           <label>Desde <input name="animFrom" title="Número o {{campo}}"></label><label>Hasta <input name="animTo" title="Número o {{campo}}"></label>
           <label>Decimales <input name="animDecimals" type="number" min="0" max="6"></label>
+          <p class="hint counterHelp"><span id="counterHint"></span> <button type="button" id="insertCounterMark">Insertar {n} en el texto</button></p>
         </div>
         <div class="textSample"><canvas id="textSample" aria-label="Muestra de texto"></canvas></div><button type="button" id="playTextSample">▶ Previsualizar texto animado</button>
         <p class="hint">El tamaño se expresa en píxeles para una salida cuyo lado corto mide 1080 px y se adapta al resto de resoluciones.</p>
@@ -76,6 +77,9 @@ textForm.insertAdjacentHTML('beforeend', `
           <label class="exportFormat">Margen del fondo <input name="padding" type="number" min="0" max="100" required></label>
           <label class="exportFormat">Color del fondo <input name="backgroundColor" type="color"></label>
           <label class="exportFormat">Color de la sombra <input name="shadowColor" type="color"></label>
+          <label class="exportFormat" title="0° derecha · 90° abajo · 180° izquierda · 270° arriba">Ángulo de la sombra (°) <input name="shadowAngle" type="number" min="0" max="360" step="any" required></label>
+          <label class="exportFormat">Distancia de la sombra (px) <input name="shadowDistance" type="number" min="0" max="100" step="any" required></label>
+          <label class="exportFormat">Desenfoque de la sombra (px) <input name="shadowBlur" type="number" min="0" max="50" step="any" required></label>
         </div>
         <div class="actions textChecks" role="group" aria-label="Efectos de texto">
           <label><input name="background" type="checkbox"> Mostrar fondo</label>
@@ -102,6 +106,7 @@ function formTextStyle() {
       typeof fallback === 'number' ? Number(input.value) : input.value;
   }
   if (textFields.namedItem('fitVertical').checked) text.fitVertical = true;
+  if (text.shadow) for (const key of Object.keys(shadowDefaults)) text[key] = Number(textFields.namedItem(key).value);
   text.family = text.family.trim();
   const imported = [...projectTextFonts.values()].find(font => importedFontLabel(font) === text.family);
   if (imported) text.family = imported.id;
@@ -183,6 +188,8 @@ function openTextEditor(clip = null, preset = false) {
     else field.value = value;
   }
   textFields.namedItem('fitVertical').checked = clip ? Boolean(style.fitVertical) : preset;
+  for (const [key, value] of Object.entries(textShadow(style))) textFields.namedItem(key).value = value;
+  updateShadowFields();
   loadTextAnimationForm(clip?.textAnim);
   $('textTemplateField').value = '';
   $('textTemplateTarget').value = 'value';
@@ -222,6 +229,7 @@ textForm.addEventListener('submit', async event => {
   if (editingTextClip) {
     if (Object.keys(defaultText).some(key => editingTextClip.text[key] !== text[key]) ||
         Boolean(editingTextClip.text.fitVertical) !== Boolean(text.fitVertical) ||
+        Object.keys(shadowDefaults).some(key => editingTextClip.text[key] !== text[key]) ||
         JSON.stringify(textAnim) !== JSON.stringify(editingTextClip.textAnim)) {
       recordEdit();
       editingTextClip.text = text;
@@ -241,8 +249,14 @@ $('applyBrandStyle').onclick = () => {
   drawTextSample();
 };
 
+function updateShadowFields() {
+  const off = !textFields.namedItem('shadow').checked;
+  for (const key of ['shadowColor', ...Object.keys(shadowDefaults)]) textFields.namedItem(key).disabled = off;
+}
+
 textForm.addEventListener('input', event => {
   updateTextAnimationForm();
+  updateShadowFields();
   if (event.target.id !== 'textFontFilter') drawTextSample();
 });
 $('addText').onclick = $('addTextFromTools').onclick = () => openTextEditor();
@@ -307,7 +321,25 @@ function updateTextAnimationForm() {
   textAnimationField('animDuration').disabled = textAnimationField('animEase').disabled = !type;
   textAnimationField('animStagger').disabled = !['words', 'lines'].includes(type);
   for (const key of ['animFrom', 'animTo', 'animDecimals']) textAnimationField(key).disabled = type !== 'counter';
+  const hasMark = textFields.namedItem('value').value.includes('{n}');
+  $('counterHint').textContent = hasMark
+    ? 'El número sustituye a {n} y pasa de «Desde» a «Hasta» durante la duración indicada; después se queda en el valor final.'
+    : 'Falta {n}: escríbelo en el texto donde quieras que aparezca el número (por ejemplo, «Más de {n} contratos»).';
+  $('counterHint').classList.toggle('missing', !hasMark);
 }
+
+$('insertCounterMark').onclick = () => {
+  const target = textFields.namedItem('value');
+  if (target.value.length - (target.selectionEnd - target.selectionStart) + 3 > target.maxLength) {
+    $('textError').textContent = 'El texto admite hasta 1500 caracteres.';
+    return;
+  }
+  target.setRangeText('{n}', target.selectionStart, target.selectionEnd, 'end');
+  $('textError').textContent = '';
+  target.focus();
+  updateTextAnimationForm();
+  drawTextSample();
+};
 
 function loadTextAnimationForm(anim) {
   textAnimationField('animEase').replaceChildren(...easeOptions());
