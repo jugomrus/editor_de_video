@@ -15,7 +15,7 @@ function destinationSettings(extension = $('exportFormat').value) {
 }
 
 function exportProfile(destination, settings, source, extension) {
-  if (destination === 'reels') return { ...settings, orientation: 'portrait', resolution: '1080', fit: 'cover', frameRate: Math.min(60, settings.frameRate) };
+  if (destination === 'reels') return { ...settings, orientation: 'portrait', resolution: '1080', fit: 'cover', frameRate: settings.automaticFrameRate ? automaticFrameRate(60) : Math.min(60, settings.frameRate) };
   if (destination === 'youtube') return { ...settings, orientation: 'landscape', resolution: '1080', fit: 'contain' };
   if (destination === 'quality') {
     if (settings.resolution === 'custom') return { ...settings, quality: true };
@@ -33,7 +33,7 @@ function exportProfile(destination, settings, source, extension) {
   const videoBitrate = Math.min(4500000, Math.floor(whatsAppLimit * 8 * 0.82 / seconds) - audioBitrate);
   if (videoBitrate < 95000) throw new Error('El montaje es demasiado largo para 16 MB. Recórtalo o expórtalo en varios vídeos.');
   const orientation = settings.orientation === 'original' && source?.videoHeight > source?.videoWidth ? 'portrait' : settings.orientation;
-  return { ...settings, orientation, resolution: videoBitrate >= 1100000 ? '720' : '480', frameRate: Math.min(settings.frameRate, 30),
+  return { ...settings, orientation, resolution: videoBitrate >= 1100000 ? '720' : '480', frameRate: settings.automaticFrameRate ? automaticFrameRate(30) : Math.min(settings.frameRate, 30),
     videoBitrate, audioBitrate, sizeLimit: whatsAppLimit };
 }
 

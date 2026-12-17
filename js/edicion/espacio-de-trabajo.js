@@ -241,8 +241,24 @@ async function inspectVideoFrameRate(file) {
   return sourceFrameRate(rate);
 }
 
+// Se guarda la frecuencia real del archivo (16, 23,976…), sin redondear a una estándar: la exportación
+// automática la necesita exacta para no repartir los fotogramas con tirones.
 function sourceFrameRate(rate) {
-  return rate >= 1 && rate <= 240 ? standardFrameRate(rate) : undefined;
+  return rate >= 1 && rate <= 240 ? Math.round(rate * 1000) / 1000 : undefined;
+}
+
+// Los proyectos guardados antes de este cambio traen la frecuencia ya redondeada (16 fps → 24).
+// Se vuelve a leer del archivo una vez por recurso, sin bloquear al usuario.
+const exactFrameRateChecks = new WeakMap();
+function ensureExactFrameRates() {
+  return Promise.all(state.assets.filter(asset => asset.kind === 'video' && asset.file).map(asset => {
+    if (!exactFrameRateChecks.has(asset)) {
+      exactFrameRateChecks.set(asset, inspectVideoFrameRate(asset.file).then(rate => {
+        if (rate) asset.frameRate = rate;
+      }).catch(() => {}));
+    }
+    return exactFrameRateChecks.get(asset);
+  }));
 }
 
 async function readFileMedia(file, url) {

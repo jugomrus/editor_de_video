@@ -6,10 +6,77 @@ const evenExportSize = value => Math.max(2, 2 * Math.round(value / 2));
 const hasVideoDimensions = media =>
   [media?.videoWidth, media?.videoHeight].every(value => Number.isSafeInteger(value) && value > 0);
 
-const standardFrameRates = [24, 25, 30, 50, 60];
+const standardFrameRates = [24, 25, 30, 48, 50, 60];
+// El MP4 necesita una frecuencia entera: las enteras se respetan (16, 48…) y las fraccionarias (23,976, 29,97…)
+// se llevan a la estándar más cercana.
 function standardFrameRate(rate) {
   if (!Number.isFinite(rate) || rate <= 0) return 30;
+  if (Number.isInteger(rate) && rate <= 240) return rate;
   return standardFrameRates.reduce((nearest, fps) => Math.abs(fps - rate) < Math.abs(nearest - rate) ? fps : nearest);
+}
+
+// Irregularidad del reparto de fotogramas de una fuente a `source` fps dentro de una salida a `output` fps.
+// 0 = cadencia uniforme (cada imagen dura lo mismo); cuanto mayor, más tirones se perciben.
+const cadenceCosts = new Map();
+function frameCadenceCost(source, output) {
+  const key = source.toFixed(3) + ':' + output;
+  if (cadenceCosts.has(key)) return cadenceCosts.get(key);
+  const frames = output * 4, ratio = source / output;
+  const index = frame => Math.floor(frame * ratio + 0.02);
+  let cost;
+  if (ratio <= 1) {
+    const holds = [];
+    let run = 1;
+    for (let frame = 1; frame <= frames; frame++) {
+      if (index(frame) === index(frame - 1)) run++;
+      else { holds.push(run); run = 1; }
+    }
+    cost = holds.length ? (Math.max(...holds) - Math.min(...holds)) / (frames / holds.length) : 1;
+  } else {
+    const steps = [];
+    for (let frame = 1; frame <= frames; frame++) steps.push(index(frame) - index(frame - 1));
+    cost = (Math.max(...steps) - Math.min(...steps)) / ratio;
+  }
+  cadenceCosts.set(key, cost);
+  return cost;
+}
+
+// Elige sola la frecuencia de salida mirando a qué velocidad se ven realmente los vídeos del montaje
+// (frecuencia del archivo × velocidad del clip), ponderando por lo que dura cada uno en pantalla.
+// Busca la que reparte los fotogramas de forma uniforme sin perder fluidez: 16 fps → 48, 15 → 30, 25 → 25…
+function automaticFrameRate(limit = 60) {
+  const sources = new Map();
+  for (const clip of state.clips) {
+    if (isGeneratedClip(clip) || state.tracks[clip.track]?.kind === 'audio') continue;
+    const asset = assetOf(clip.asset);
+    if (asset?.kind !== 'video' || !(asset.frameRate > 0)) continue;
+    let rate = asset.frameRate * clipRate(clip);
+    // 23,976 / 29,97 / 59,94 equivalen a 24 / 30 / 60: el desfase de 1/1000 no se nota.
+    if (Math.abs(rate - Math.round(rate)) / rate < 0.0015) rate = Math.round(rate);
+    const key = rate.toFixed(3);
+    sources.set(key, { rate, weight: (sources.get(key)?.weight ?? 0) + Math.max(0.01, endOf(clip) - clip.start) });
+  }
+  if (!sources.size) return Math.min(30, limit);
+  const candidates = new Set(standardFrameRates.filter(rate => rate <= limit));
+  for (const { rate } of sources.values()) {
+    const native = Math.round(rate);
+    if (Math.abs(rate - native) < 0.01 && native >= 12 && native <= limit) candidates.add(native);
+  }
+  const total = [...sources.values()].reduce((sum, { weight }) => sum + weight, 0);
+  let best, bestScore = Infinity;
+  for (const output of candidates) {
+    let score = 0;
+    for (const { rate, weight } of sources.values()) {
+      const smoothness = Math.min(rate, limit);
+      const lost = Math.max(0, smoothness - output) / smoothness;
+      score += weight / total * (frameCadenceCost(rate, output) * 100 + lost * 20);
+    }
+    if (!standardFrameRates.includes(output)) score += 0.4;
+    if (output < 24) score += 0.4;
+    score += output / 1000;
+    if (score < bestScore) { best = output; bestScore = score; }
+  }
+  return best;
 }
 
 function exportErrorMessage(error) {
@@ -25,8 +92,10 @@ function readExportSettings() {
   const orientation = $('exportOrientation').value;
   const resolution = $('exportResolution').value;
   const fit = $('exportFit').value;
-  const frameRate = standardFrameRate(Number($('exportFrameRate').value) || exportReferenceAsset()?.frameRate);
-  if (resolution !== 'custom') return { orientation, resolution, fit, frameRate };
+  const chosen = Number($('exportFrameRate').value);
+  const automatic = !chosen;
+  const frameRate = automatic ? automaticFrameRate() : standardFrameRate(chosen);
+  if (resolution !== 'custom') return { orientation, resolution, fit, frameRate, automaticFrameRate: automatic };
 
   const width = Number($('exportWidth').value), height = Number($('exportHeight').value);
   if (![width, height].every(value => Number.isInteger(value) && value >= 2 && value <= 3840 && value % 2 === 0)) {
@@ -36,7 +105,7 @@ function readExportSettings() {
   if ((orientation === 'square' && width !== height) || (orientation === 'landscape' && width <= height) || (orientation === 'portrait' && height <= width)) {
     throw new Error('Ajusta el ancho y el alto a la orientación elegida.');
   }
-  return { orientation, resolution, fit, width, height, frameRate };
+  return { orientation, resolution, fit, width, height, frameRate, automaticFrameRate: automatic };
 }
 
 function exportDimensions(first, settings = {}) {
