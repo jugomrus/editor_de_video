@@ -310,6 +310,7 @@ function openExportDialog() {
   exportDialog.showModal();
   updateExportSummary();
   drawCurrentExportSample();
+  ensureExactFrameRates().then(() => { if (exportDialog.open && !exportController) updateExportSummary(); });
 }
 
 async function startExport() {
@@ -320,6 +321,8 @@ async function startExport() {
   const audioOnly = format.extension === 'mp3';
   const nativeMp4 = format.extension === 'android-mp4';
   let plan, settings;
+  await ensureExactFrameRates();
+  if (exportController) return;
   try {
     if (!audioOnly) settings = destinationSettings();
     plan = buildExportPlan(audioOnly);
